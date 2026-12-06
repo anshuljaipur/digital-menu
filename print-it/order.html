@@ -4,8 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Print Catalyst – Print your file</title>
-<link rel="stylesheet" href="style.css">
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<link rel="stylesheet" href="/style.css">
+<script src="/vendor/pdf.min.js"></script>
+<style>
+  [hidden]{display:none!important}
+  #opts{display:grid;gap:14px}
+  #wrap{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fff}
+  #wrap.crop{touch-action:none;cursor:crosshair}
+  #cv{display:block;width:100%}
+  #box{position:absolute;border:2px dashed var(--mag);box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+  .nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  a.btn{display:block;text-align:center;text-decoration:none;font-weight:600;font-size:1.05rem;padding:12px 14px;border-radius:6px;background:var(--mag);color:#fff}
+</style>
 </head>
 <body>
 <main>
@@ -14,53 +24,46 @@
     <label>File (PDF or photo)
       <input type="file" id="file" accept="application/pdf,image/*">
     </label>
+    <small>Word or Excel file? Save or export it as a PDF first.</small>
+
+    <div id="opts" hidden>
+      <label id="pagesLabel">Pages to print
+        <input type="text" id="pages" placeholder="All pages, or e.g. 1-3, 5">
+        <small id="pageInfo"></small>
+      </label>
+      <div id="wrap"><canvas id="cv"></canvas><div id="box" hidden></div></div>
+      <div class="nav" id="nav">
+        <button id="prev" type="button">‹ Prev</button><span id="pg"></span><button id="next" type="button">Next ›</button>
+      </div>
+      <label class="row"><input type="checkbox" id="cropOn"> Print only part of the page</label>
+      <small id="cropHint" hidden>Drag on the preview to choose the area. For a PDF, the same area is used on every selected page.</small>
+      <button id="cropClear" type="button" hidden>Clear area</button>
+    </div>
+
     <label>Copies
       <input type="number" id="copies" min="1" max="99" value="1">
     </label>
     <label>Color
       <select id="color"><option value="color">Color</option><option value="bw">Black &amp; white</option></select>
     </label>
-    <label class="row"><input type="checkbox" id="duplex"> Print on both sides</label>
     <button id="quote" class="primary">See price</button>
     <p id="price" class="status" role="status"></p>
-    <button id="pay" class="primary" hidden>Pay</button>
+    <a id="pay" class="btn" target="_blank" rel="noopener" hidden>Pay</a>
     <p id="msg" class="status" role="status"></p>
   </section>
 </main>
-
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase, ref, set, push, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig } from "./config.js";
-
-const db = getDatabase(initializeApp(firebaseConfig));
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
 const $ = id => document.getElementById(id);
-const NOCONN = "Could not reach the server. Please try again.";
-const STATUS = {
-  paid: "Payment received. Preparing to print…",
-  printing: "Printing…",
-  printed: "Printed. Please collect it from the shop."
-};
-let id = null, quote = null, timer = null;
-
-const withTimeout = (p, ms, t) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(t)), ms))]);
+let pdfDoc = null, imgEl = null, total = 1, cur = 1, crop = null, drag = null, timer;
 function msg(t, cls) { const m = $("msg"); m.textContent = t; m.className = "status " + (cls || ""); }
 
-function shrink(file) {
+function loadImg(file) {
   return new Promise((res, rej) => {
-    const img = new Image();
-    img.onload = () => {
-      const s = Math.min(1, 3508 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      const x = c.getContext("2d");
-      x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
-      x.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(img.src);
-      res(c.toDataURL("image/jpeg", 0.88).split(",")[1]);
-    };
-    img.onerror = () => rej(new Error("Could not read this image."));
-    img.src = URL.createObjectURL(file);
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => rej(new Error("Could not read this image."));
+    i.src = URL.createObjectURL(file);
   });
 }
 function toBase64(file) {
@@ -71,56 +74,121 @@ function toBase64(file) {
     r.readAsDataURL(file);
   });
 }
+function shrinkImage(img, c) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const sx = c ? c.x * W : 0, sy = c ? c.y * H : 0, sw = c ? c.w * W : W, sh = c ? c.h * H : H;
+  const s = Math.min(1, 3508 / Math.max(sw, sh));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(sw * s); cv.height = Math.round(sh * s);
+  const x = cv.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
+  x.drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+  return cv.toDataURL("image/jpeg", 0.88).split(",")[1];
+}
 
+// ---------- preview ----------
+function resetPreview() {
+  pdfDoc = null; imgEl = null; clearCrop(); $("cropOn").checked = false;
+  $("cropHint").hidden = true; $("wrap").classList.remove("crop"); $("pages").value = ""; $("opts").hidden = true;
+}
+async function draw() {
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  const cssW = $("wrap").clientWidth || 320, dpr = window.devicePixelRatio || 1;
+  if (pdfDoc) {
+    const p = await pdfDoc.getPage(cur), v1 = p.getViewport({ scale: 1 });
+    const v = p.getViewport({ scale: cssW / v1.width * dpr });
+    cv.width = v.width; cv.height = v.height;
+    await p.render({ canvasContext: ctx, viewport: v }).promise;
+  } else {
+    const s = cssW * dpr / imgEl.naturalWidth;
+    cv.width = Math.round(imgEl.naturalWidth * s); cv.height = Math.round(imgEl.naturalHeight * s);
+    ctx.drawImage(imgEl, 0, 0, cv.width, cv.height);
+  }
+  $("pg").textContent = `Page ${cur} of ${total}`;
+}
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  resetPreview(); msg("");
+  if (!f) return;
+  try {
+    if (f.type === "application/pdf") {
+      pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+      total = pdfDoc.numPages;
+    } else { imgEl = await loadImg(f); total = 1; }
+    cur = 1;
+    $("opts").hidden = false;
+    $("pagesLabel").hidden = !pdfDoc; $("nav").hidden = total < 2;
+    $("pageInfo").textContent = pdfDoc ? `This file has ${total} page(s).` : "";
+    await draw();
+  } catch (e) { resetPreview(); msg(e.message || "Could not read this file.", "bad"); }
+};
+$("prev").onclick = () => { if (cur > 1) { cur--; draw(); } };
+$("next").onclick = () => { if (cur < total) { cur++; draw(); } };
+
+// ---------- crop ----------
+const wrap = $("wrap");
+function frac(e) {
+  const r = wrap.getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+}
+function setCrop(a, b) {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  crop = { x, y, w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+  const bx = $("box"); bx.hidden = false;
+  bx.style.left = x * 100 + "%"; bx.style.top = y * 100 + "%";
+  bx.style.width = crop.w * 100 + "%"; bx.style.height = crop.h * 100 + "%";
+  $("cropClear").hidden = false;
+}
+function clearCrop() { crop = null; $("box").hidden = true; $("cropClear").hidden = true; }
+wrap.addEventListener("pointerdown", e => {
+  if (!$("cropOn").checked) return;
+  wrap.setPointerCapture(e.pointerId); drag = frac(e); setCrop(drag, drag);
+});
+wrap.addEventListener("pointermove", e => { if (drag) setCrop(drag, frac(e)); });
+wrap.addEventListener("pointerup", () => { drag = null; if (crop && (crop.w < 0.03 || crop.h < 0.03)) clearCrop(); });
+$("cropOn").onchange = () => {
+  const on = $("cropOn").checked;
+  $("cropHint").hidden = !on; wrap.classList.toggle("crop", on);
+  if (!on) clearCrop();
+};
+$("cropClear").onclick = clearCrop;
+
+// ---------- order ----------
 $("quote").onclick = async () => {
   const file = $("file").files[0];
   if (!file) return msg("Choose a file first.", "bad");
-  const btn = $("quote"); btn.disabled = true; msg("Uploading…");
+  const btn = $("quote"); btn.disabled = true; msg("Checking your file…");
   try {
-    const isPdf = file.type === "application/pdf";
-    const data = isPdf ? await toBase64(file) : await shrink(file);
-    if (data.length > 11500000) throw new Error("File is too large (limit about 8 MB).");
-    id = push(ref(db, "orders")).key;
-    await withTimeout(set(ref(db, "files/" + id), { data }), 25000, NOCONN);
-    await withTimeout(set(ref(db, `orders/${id}/job`), {
-      name: file.name, kind: isPdf ? "pdf" : "image",
-      copies: Math.min(99, Math.max(1, parseInt($("copies").value, 10) || 1)),
-      color: $("color").value, duplex: $("duplex").checked, created: Date.now()
-    }), 25000, NOCONN);
-    msg("Calculating price…");
-    timer = setTimeout(() => msg("The print shop is not responding. Please try again later.", "bad"), 45000);
-    watch();
+    const isPdf = !!pdfDoc;
+    const data = isPdf ? await toBase64(file) : shrinkImage(imgEl, crop);
+    const r = await fetch("/api/order", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: isPdf ? "pdf" : "image", copies: $("copies").value, color: $("color").value,
+        pages: isPdf ? $("pages").value : "", crop: isPdf ? crop : null, data
+      })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Something went wrong.");
+    $("price").textContent = `${j.pages} page(s) × ${j.copies} copies = ₹${j.amount.toFixed(2)}`;
+    const a = $("pay"); a.href = j.payUrl; a.textContent = "Pay ₹" + j.amount.toFixed(2); a.hidden = false;
+    msg("After you pay, come back to this page.");
+    poll(j.id);
   } catch (e) { msg(e.message, "bad"); btn.disabled = false; }
 };
 
-function watch() {
-  onValue(ref(db, `orders/${id}/quote`), s => {
-    if (!s.exists()) return;
-    clearTimeout(timer); quote = s.val();
-    const rs = "₹" + (quote.amount / 100).toFixed(2);
-    $("price").textContent = `${quote.pages} page(s) × ${quote.copies} copies = ${rs}`;
-    $("pay").textContent = "Pay " + rs; $("pay").hidden = false; msg("");
-  });
-  onValue(ref(db, `orders/${id}/status`), s => {
-    const v = s.val(); if (!v || !STATUS[v]) return;
-    $("pay").hidden = true; msg(STATUS[v], v === "printed" ? "ok" : "");
-  });
-  onValue(ref(db, `orders/${id}/error`), s => {
-    if (s.exists()) { $("pay").hidden = true; msg(s.val(), "bad"); }
-  });
+function poll(id) {
+  clearInterval(timer);
+  timer = setInterval(async () => {
+    try {
+      const r = await fetch("/api/status/" + id), j = await r.json();
+      if (!r.ok) { clearInterval(timer); $("pay").hidden = true; msg("This order expired. Please start again.", "bad"); $("quote").disabled = false; return; }
+      if (j.status === "printing") { $("pay").hidden = true; msg("Payment received. Printing…"); }
+      if (j.status === "printed") { clearInterval(timer); $("pay").hidden = true; msg("Printed. Please collect it from the shop.", "ok"); }
+      if (j.status === "failed") { clearInterval(timer); $("pay").hidden = true; msg(j.error, "bad"); }
+    } catch (e) {}
+  }, 2000);
 }
-
-$("pay").onclick = () => {
-  const rz = new Razorpay({
-    key: quote.keyId, amount: quote.amount, currency: "INR", order_id: quote.orderId,
-    name: "Print Catalyst", description: "Print job",
-    handler: r => {
-      $("pay").hidden = true; msg("Confirming payment…");
-      set(ref(db, `orders/${id}/payment`), { payment_id: r.razorpay_payment_id, signature: r.razorpay_signature });
-    }
-  });
-  rz.open();
-};
 </script>
 </body>
 </html>
