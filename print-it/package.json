@@ -1,0 +1,12 @@
+{
+  "name": "printcatalyst-shop-server",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "3.11.174",
+    "pdf-to-printer": "^5.6.0"
+  }
+}
