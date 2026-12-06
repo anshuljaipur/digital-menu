@@ -26,6 +26,7 @@ li{border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;
 small{color:#6b7787}
 
   [hidden]{display:none!important}
+  .btns{display:flex;gap:10px}.btns button{flex:1}
   #opts{display:grid;gap:14px}
   #wrap{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fff}
   #wrap.crop{touch-action:none;cursor:crosshair}
@@ -72,6 +73,7 @@ small{color:#6b7787}
     <p id="price" class="status" role="status"></p>
     <button id="pay" class="primary" hidden>Pay</button>
     <p id="msg" class="status" role="status"></p>
+    <div id="done" class="btns" hidden><button id="again" type="button">Print again</button><button id="fresh" type="button" class="primary">New print</button></div>
   </section>
 </main>
 <script type="module">
@@ -103,12 +105,21 @@ function toBase64(file) {
 }
 function saveInk(cv) {
   const x = cv.getContext("2d"), d = x.getImageData(0, 0, cv.width, cv.height), p = d.data;
-  let sum = 0, n = 0;
-  for (let i = 0; i < p.length; i += 40) { sum += 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; n++; }
+  const n = p.length / 4, g = new Uint8Array(n), hist = new Uint32Array(256);
+  let sum = 0;
+  for (let i = 0, j = 0; j < n; i += 4, j++) {
+    g[j] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); sum += g[j];
+  }
   const dark = sum / n < 110;
-  for (let i = 0; i < p.length; i += 4) {
-    let v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
-    if (dark) v = 255 - v;
+  if (dark) for (let j = 0; j < n; j++) g[j] = 255 - g[j];   // light text on dark -> dark text on light
+  let lo = 0, hi = 255;
+  if (dark) {
+    for (let j = 0; j < n; j++) hist[g[j]]++;
+    const at = q => { let c = 0; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= n * q) return v; } return 255; };
+    lo = Math.min(at(0.005), 120); hi = Math.max(lo + 40, at(0.5));   // darkest -> pure black, background -> pure white
+  }
+  for (let i = 0, j = 0; j < n; i += 4, j++) {
+    let v = dark ? Math.min(255, Math.max(0, (g[j] - lo) * 255 / (hi - lo))) : g[j];
     if (v > 225) v = 255;
     p[i] = p[i + 1] = p[i + 2] = v;
   }
@@ -217,7 +228,7 @@ $("quote").onclick = async () => {
   const file = $("file").files[0];
   if (!file) return msg("Choose a file first.", "bad");
   const btn = $("quote"); btn.disabled = true; msg("Uploading…");
-  $("price").textContent = ""; $("pay").hidden = true; clearTimeout(timer);
+  $("price").textContent = ""; $("pay").hidden = true; $("done").hidden = true; clearTimeout(timer);
   try {
     if (!isPdf && !imgEl) throw new Error("Could not read this image.");
     const data = isPdf ? await toBase64(file) : shrinkImage(imgEl, crop, $("ink").checked);
@@ -250,7 +261,7 @@ function watch() {
     }),
     onValue(ref(db, `orders/${id}/status`), s => {
       const v = s.val(); if (!v || !STATUS[v]) return;
-      $("pay").hidden = true; msg(STATUS[v], v === "printed" ? "ok" : "");
+      $("pay").hidden = true; $("done").hidden = v !== "printed"; msg(STATUS[v], v === "printed" ? "ok" : "");
     }),
     onValue(ref(db, `orders/${id}/error`), s => {
       if (!s.exists()) return;
@@ -258,6 +269,12 @@ function watch() {
     })
   ];
 }
+
+$("again").onclick = () => {
+  $("done").hidden = true; $("price").textContent = ""; $("quote").disabled = false;
+  msg("Change anything if needed, then press See price. A new payment is needed.");
+};
+$("fresh").onclick = () => location.reload();
 
 $("pay").onclick = () => {
   const rz = new Razorpay({
