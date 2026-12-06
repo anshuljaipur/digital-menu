@@ -70,9 +70,10 @@ small{color:#6b7787}
   </section>
 </main>
 <script>
-pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
 const $ = id => document.getElementById(id);
-let pdfDoc = null, imgEl = null, total = 1, cur = 1, crop = null, drag = null, timer;
+let isPdf = false, pdfDoc = null, imgEl = null, total = 1, cur = 1, crop = null, drag = null, timer;
+window.addEventListener("error", e => msg("Page error: " + e.message, "bad"));
 function msg(t, cls) { const m = $("msg"); m.textContent = t; m.className = "status " + (cls || ""); }
 
 function loadImg(file) {
@@ -106,7 +107,7 @@ function shrinkImage(img, c) {
 // ---------- preview ----------
 function resetPreview() {
   pdfDoc = null; imgEl = null; clearCrop(); $("cropOn").checked = false;
-  $("cropHint").hidden = true; $("wrap").classList.remove("crop"); $("pages").value = ""; $("opts").hidden = true;
+  $("cropHint").hidden = true; $("wrap").classList.remove("crop"); $("wrap").hidden = false; $("cropOn").closest("label").hidden = false; $("pages").value = ""; $("opts").hidden = true;
 }
 async function draw() {
   const cv = $("cv"), ctx = cv.getContext("2d");
@@ -127,8 +128,15 @@ $("file").onchange = async () => {
   const f = $("file").files[0];
   resetPreview(); msg("");
   if (!f) return;
+  isPdf = f.type === "application/pdf";
   try {
-    if (f.type === "application/pdf") {
+    if (isPdf && !window.pdfjsLib) {
+      $("opts").hidden = false; $("wrap").hidden = true; $("nav").hidden = true;
+      $("cropOn").closest("label").hidden = true; $("pagesLabel").hidden = false;
+      $("pageInfo").textContent = "Preview is not available. You can still type the pages to print.";
+      return;
+    }
+    if (isPdf) {
       pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
       total = pdfDoc.numPages;
     } else { imgEl = await loadImg(f); total = 1; }
@@ -176,7 +184,7 @@ $("quote").onclick = async () => {
   if (!file) return msg("Choose a file first.", "bad");
   const btn = $("quote"); btn.disabled = true; msg("Checking your file…");
   try {
-    const isPdf = !!pdfDoc;
+    if (!isPdf && !imgEl) throw new Error("Could not read this image.");
     const data = isPdf ? await toBase64(file) : shrinkImage(imgEl, crop);
     const r = await fetch("/api/order", {
       method: "POST", headers: { "Content-Type": "application/json" },
