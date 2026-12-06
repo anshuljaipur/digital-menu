@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Print Catalyst – Print your file</title>
-<script src="/vendor/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <style>
 :root{--ink:#16202e;--paper:#f4f6f8;--card:#fff;--line:#d5dbe3;--mag:#c2185b;--ok:#1b7f4b;--bad:#b3261e}
 *{box-sizing:border-box}
@@ -65,12 +66,16 @@ small{color:#6b7787}
     </label>
     <button id="quote" class="primary">See price</button>
     <p id="price" class="status" role="status"></p>
-    <a id="pay" class="btn" target="_blank" rel="noopener" hidden>Pay</a>
+    <button id="pay" class="primary" hidden>Pay</button>
     <p id="msg" class="status" role="status"></p>
   </section>
 </main>
-<script>
-if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.js";
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, push, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { firebaseConfig } from "./config.js";
+const db = getDatabase(initializeApp(firebaseConfig));
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const $ = id => document.getElementById(id);
 let isPdf = false, pdfDoc = null, imgEl = null, total = 1, cur = 1, crop = null, drag = null, timer;
 window.addEventListener("error", e => msg("Page error: " + e.message, "bad"));
@@ -179,41 +184,72 @@ $("cropOn").onchange = () => {
 $("cropClear").onclick = clearCrop;
 
 // ---------- order ----------
+const NOCONN = "Could not reach the server. Please try again.";
+const STATUS = {
+  paid: "Payment received. Preparing to print…",
+  printing: "Printing…",
+  printed: "Printed. Please collect it from the shop."
+};
+let id = null, quote = null, unsubs = [];
+const withTimeout = (p, ms, t) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(t)), ms))]);
+
 $("quote").onclick = async () => {
   const file = $("file").files[0];
   if (!file) return msg("Choose a file first.", "bad");
-  const btn = $("quote"); btn.disabled = true; msg("Checking your file…");
+  const btn = $("quote"); btn.disabled = true; msg("Uploading…");
+  $("price").textContent = ""; $("pay").hidden = true; clearTimeout(timer);
   try {
     if (!isPdf && !imgEl) throw new Error("Could not read this image.");
     const data = isPdf ? await toBase64(file) : shrinkImage(imgEl, crop);
-    const r = await fetch("/api/order", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: isPdf ? "pdf" : "image", copies: $("copies").value, color: $("color").value,
-        pages: isPdf ? $("pages").value : "", crop: isPdf ? crop : null, data
-      })
-    });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || "Something went wrong.");
-    $("price").textContent = `${j.pages} page(s) × ${j.copies} copies = ₹${j.amount.toFixed(2)}`;
-    const a = $("pay"); a.href = j.payUrl; a.textContent = "Pay ₹" + j.amount.toFixed(2); a.hidden = false;
-    msg("After you pay, come back to this page.");
-    poll(j.id);
+    if (data.length > 11500000) throw new Error("File is too large (limit about 8 MB).");
+    id = push(ref(db, "orders")).key;
+    await withTimeout(set(ref(db, "files/" + id), { data }), 25000, NOCONN);
+    await withTimeout(set(ref(db, `orders/${id}/job`), {
+      name: file.name, kind: isPdf ? "pdf" : "image",
+      copies: Math.min(99, Math.max(1, parseInt($("copies").value, 10) || 1)),
+      color: $("color").value,
+      pages: isPdf ? $("pages").value.trim().slice(0, 200) : "",
+      crop: isPdf && crop ? crop : null,
+      created: Date.now()
+    }), 25000, NOCONN);
+    msg("Calculating price…");
+    timer = setTimeout(() => { msg("The print shop is not responding. Please try again later.", "bad"); btn.disabled = false; }, 45000);
+    watch();
   } catch (e) { msg(e.message, "bad"); btn.disabled = false; }
 };
 
-function poll(id) {
-  clearInterval(timer);
-  timer = setInterval(async () => {
-    try {
-      const r = await fetch("/api/status/" + id), j = await r.json();
-      if (!r.ok) { clearInterval(timer); $("pay").hidden = true; msg("This order expired. Please start again.", "bad"); $("quote").disabled = false; return; }
-      if (j.status === "printing") { $("pay").hidden = true; msg("Payment received. Printing…"); }
-      if (j.status === "printed") { clearInterval(timer); $("pay").hidden = true; msg("Printed. Please collect it from the shop.", "ok"); }
-      if (j.status === "failed") { clearInterval(timer); $("pay").hidden = true; msg(j.error, "bad"); }
-    } catch (e) {}
-  }, 2000);
+function watch() {
+  unsubs.forEach(f => f());
+  unsubs = [
+    onValue(ref(db, `orders/${id}/quote`), s => {
+      if (!s.exists()) return;
+      clearTimeout(timer); quote = s.val();
+      const rs = "₹" + (quote.amount / 100).toFixed(2);
+      $("price").textContent = `${quote.pages} page(s) × ${quote.copies} copies = ${rs}`;
+      $("pay").textContent = "Pay " + rs; $("pay").hidden = false; msg("");
+    }),
+    onValue(ref(db, `orders/${id}/status`), s => {
+      const v = s.val(); if (!v || !STATUS[v]) return;
+      $("pay").hidden = true; msg(STATUS[v], v === "printed" ? "ok" : "");
+    }),
+    onValue(ref(db, `orders/${id}/error`), s => {
+      if (!s.exists()) return;
+      clearTimeout(timer); $("pay").hidden = true; msg(s.val(), "bad"); $("quote").disabled = false;
+    })
+  ];
 }
+
+$("pay").onclick = () => {
+  const rz = new Razorpay({
+    key: quote.keyId, amount: quote.amount, currency: "INR", order_id: quote.orderId,
+    name: "Print Catalyst", description: "Print job",
+    handler: r => {
+      $("pay").hidden = true; msg("Confirming payment…");
+      set(ref(db, `orders/${id}/payment`), { payment_id: r.razorpay_payment_id, signature: r.razorpay_signature });
+    }
+  });
+  rz.open();
+};
 </script>
 </body>
 </html>
