@@ -2,91 +2,187 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Print Catalyst – Print your file</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Print Catalyst</title>
+<meta name="theme-color" content="#111c33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Print Catalyst">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <style>
-:root{--ink:#16202e;--paper:#f4f6f8;--card:#fff;--line:#d5dbe3;--mag:#c2185b;--ok:#1b7f4b;--bad:#b3261e}
-*{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:520px;margin:0 auto;padding:22px 16px 48px;display:grid;gap:16px}
-h1{margin:0;font-size:1.7rem;letter-spacing:-.01em}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:14px}
-label{display:grid;gap:4px;font-weight:600;font-size:.92rem}
-label.row{display:flex;align-items:center;gap:8px;font-weight:500}
-select,input[type=number],input[type=file],input[type=text],input[type=password]{font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:#fff;width:100%}
-button{font:inherit;font-weight:600;padding:12px 14px;border-radius:6px;border:1px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
-button.primary{background:var(--mag);border-color:var(--mag);color:#fff;font-size:1.05rem}
-button:disabled{opacity:.45;cursor:not-allowed}
+:root{--ink:#111c33;--bg:#f4f1e9;--card:#fff;--line:#e4dfd3;--muted:#667086;--mag:#d81b60;--cyan:#0097c4;--yel:#f2b300;--ok:#1b7f4b;--bad:#b3261e;--sh:0 1px 2px rgba(17,28,51,.06),0 6px 18px rgba(17,28,51,.06);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--ink:#eef1f8;--bg:#0c1322;--card:#16203a;--line:#27345a;--muted:#9aa6c2;--ok:#58c98d;--bad:#ff8a80;--sh:0 1px 2px rgba(0,0,0,.4)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+.top{position:sticky;top:0;z-index:5;background:#111c33;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.1rem;letter-spacing:.01em}
+.top button{font:inherit;font-weight:600;font-size:.9rem;color:#fff;background:var(--mag);border:0;border-radius:999px;padding:8px 14px}
+main{max-width:520px;margin:0 auto;padding:16px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--sh);display:grid;gap:14px}
+h2{margin:0;font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+small{color:var(--muted)}
+.banner{display:flex;gap:10px;align-items:center;justify-content:space-between;border-radius:14px;padding:12px 14px;background:var(--card);border:1px solid var(--line);font-size:.92rem}
+.banner.bad{color:var(--bad)}
+.banner button{background:none;border:0;font-size:1.1rem;color:var(--muted)}
+.upload{display:grid;justify-items:center;gap:4px;text-align:center;padding:26px 14px;border:2px dashed var(--line);border-radius:16px;cursor:pointer}
+.upload input{position:absolute;opacity:0;pointer-events:none}
+.upload svg{width:44px;height:44px;color:var(--mag)}
+.upload b{word-break:break-all}
+.upload:focus-within{outline:3px solid var(--mag);outline-offset:2px}
+.field{display:grid;gap:8px}
+.lab{font-weight:600;font-size:.92rem}
+input[type=text],input[type=number]{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:inherit;font-size:1.5rem;line-height:1}
+.stepper input{text-align:center;font-weight:700;font-size:1.15rem;width:84px;-moz-appearance:textfield}
+.stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0}
+.seg span{display:block;text-align:center;padding:10px 6px;border-radius:10px;font-weight:600;font-size:.92rem;color:var(--muted)}
+.seg input:checked+span{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
+.seg input:focus-visible+span{outline:3px solid var(--mag)}
+.swrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.swrow span{display:grid}
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;border-radius:999px;background:var(--line);position:relative;transition:.15s;margin:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.15s}
+.sw:checked{background:var(--mag)}.sw:checked::after{left:23px}
+.sw:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+#wrap{position:relative;overflow:hidden;border-radius:6px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.18),0 10px 26px rgba(0,0,0,.18);border:1px solid var(--line)}
+#wrap.crop{touch-action:none;cursor:crosshair}
+#cv{display:block;width:100%}
+#box{position:absolute;border:2px dashed var(--mag);box-shadow:0 0 0 9999px rgba(0,0,0,.4);pointer-events:none}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.chip{font:inherit;font-weight:600;font-size:.9rem;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:8px 14px}
+.steps{display:flex;list-style:none;margin:0;padding:0;gap:6px;counter-reset:s}
+.steps li{flex:1;text-align:center;font-size:.8rem;color:var(--muted);counter-increment:s;border-top:4px solid var(--line);padding-top:6px}
+.steps li.on{border-color:var(--cyan);color:var(--ink)}
+.steps li.now{border-color:var(--mag);font-weight:700}
+#note{margin:0;font-weight:600;min-height:1.4em}
+#note.ok{color:var(--ok)}#note.bad{color:var(--bad)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar-in{max-width:520px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.sum{flex:1;min-width:0;display:grid}
+.sum small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sum b{font-size:1.3rem}
+.go,.two button{font:inherit;font-weight:700;font-size:1.05rem;color:#fff;background:var(--mag);border:0;border-radius:14px;padding:14px 22px;min-height:52px}
+.go:disabled{opacity:.45}
+.two{display:flex;gap:10px;flex:1}
+.two button{flex:1;padding:14px 10px}
+.two button.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 :focus-visible{outline:3px solid var(--mag);outline-offset:2px}
-.status{margin:0;font-weight:600}.ok{color:var(--ok)}.bad{color:var(--bad)}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-li{border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;justify-content:space-between;gap:10px}
-small{color:#6b7787}
-
-  [hidden]{display:none!important}
-  .btns{display:flex;gap:10px}.btns button{flex:1}
-  #opts{display:grid;gap:14px}
-  #wrap{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fff}
-  #wrap.crop{touch-action:none;cursor:crosshair}
-  #cv{display:block;width:100%}
-  #box{position:absolute;border:2px dashed var(--mag);box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
-  .nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  a.btn{display:block;text-align:center;text-decoration:none;font-weight:600;font-size:1.05rem;padding:12px 14px;border-radius:6px;background:var(--mag);color:#fff}
 </style>
 </head>
 <body>
+<header class="top">
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="9" fill="none" stroke="#fff" stroke-width="2"/><path d="M14 1v26M1 14h26" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="4" fill="#d81b60"/></svg>
+    <span>Print Catalyst</span>
+  </div>
+  <button id="installBtn" hidden>Install app</button>
+</header>
+
 <main>
-  <h1>Print your file</h1>
-  <section class="panel">
-    <label>File (PDF or photo)
+  <div id="offline" class="banner bad" hidden>You are offline. Reconnect to print.</div>
+  <div id="iosTip" class="banner" hidden>
+    <span>Install this app: tap <b>Share</b>, then <b>Add to Home Screen</b>. (In WhatsApp? Open the link in Safari first.)</span>
+    <button id="iosClose" aria-label="Dismiss">✕</button>
+  </div>
+
+  <section class="card">
+    <label class="upload">
       <input type="file" id="file" accept="application/pdf,image/*">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <b id="fileName">Choose a PDF or photo</b>
+      <small>Word or Excel? Export it as a PDF first.</small>
     </label>
-    <small>Word or Excel file? Save or export it as a PDF first.</small>
-
-    <div id="opts" hidden>
-      <label id="pagesLabel">Pages to print
-        <input type="text" id="pages" placeholder="All pages, or e.g. 1-3, 5">
-        <small id="pageInfo"></small>
-      </label>
-      <div id="wrap"><canvas id="cv"></canvas><div id="box" hidden></div></div>
-      <div class="nav" id="nav">
-        <button id="prev" type="button">‹ Prev</button><span id="pg"></span><button id="next" type="button">Next ›</button>
-      </div>
-      <label class="row"><input type="checkbox" id="cropOn"> Print only part of the page</label>
-      <small id="cropHint" hidden>Drag on the preview to choose the area. For a PDF, the same area is used on every selected page.</small>
-      <button id="cropClear" type="button" hidden>Clear area</button>
-    </div>
-
-    <label>Copies
-      <input type="number" id="copies" min="1" max="99" value="1">
-    </label>
-    <label>Color
-      <select id="color"><option value="color">Color</option><option value="bw">Black &amp; white</option></select>
-    </label>
-    <label>Page orientation
-      <select id="orient"><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
-    </label>
-    <label class="row" id="inkLabel" hidden><input type="checkbox" id="ink"> Save ink (dark backgrounds become white)</label>
-    <button id="quote" class="primary">See price</button>
-    <p id="price" class="status" role="status"></p>
-    <button id="pay" class="primary" hidden>Pay</button>
-    <p id="msg" class="status" role="status"></p>
-    <div id="done" class="btns" hidden><button id="again" type="button">Print again</button><button id="fresh" type="button" class="primary">New print</button></div>
   </section>
+
+  <section class="card" id="previewCard" hidden>
+    <h2>Preview</h2>
+    <div class="field" id="pagesField">
+      <span class="lab">Pages to print</span>
+      <input type="text" id="pages" placeholder="All pages, or e.g. 1-3, 5" inputmode="text" autocomplete="off">
+      <small id="pageInfo"></small>
+    </div>
+    <div id="wrap"><canvas id="cv"></canvas><div id="box" hidden></div></div>
+    <div class="nav" id="nav">
+      <button class="chip" id="prev" type="button">‹ Prev</button><small id="pg"></small><button class="chip" id="next" type="button">Next ›</button>
+    </div>
+    <label class="swrow" id="cropRow"><span><b>Print only part of the page</b><small>Then drag on the preview to pick the area</small></span><input type="checkbox" id="cropOn" class="sw"></label>
+    <small id="cropHint" hidden>For a PDF, the same area is used on every selected page.</small>
+    <button class="chip" id="cropClear" type="button" hidden>Clear area</button>
+  </section>
+
+  <section class="card">
+    <h2>Options</h2>
+    <div class="field"><span class="lab">Copies</span>
+      <div class="stepper"><button type="button" id="minus" aria-label="Fewer copies">−</button><input id="copies" type="number" inputmode="numeric" min="1" max="99" value="1" aria-label="Copies"><button type="button" id="plus" aria-label="More copies">+</button></div>
+    </div>
+    <div class="field"><span class="lab">Color</span>
+      <div class="seg"><label><input type="radio" name="color" value="color" checked><span>Color</span></label><label><input type="radio" name="color" value="bw"><span>Black &amp; white</span></label></div>
+    </div>
+    <div class="field"><span class="lab">Page orientation</span>
+      <div class="seg"><label><input type="radio" name="orient" value="auto" checked><span>Auto</span></label><label><input type="radio" name="orient" value="portrait"><span>Portrait</span></label><label><input type="radio" name="orient" value="landscape"><span>Landscape</span></label></div>
+    </div>
+    <label class="swrow" id="inkRow" hidden><span><b>Save ink</b><small>Dark backgrounds become white</small></span><input type="checkbox" id="ink" class="sw"></label>
+  </section>
+
+  <ol id="steps" class="steps" hidden><li>Price</li><li>Pay</li><li>Print</li><li>Done</li></ol>
+  <p id="note" role="status" aria-live="polite"></p>
 </main>
+
+<footer class="bar">
+  <div class="bar-in">
+    <div class="sum" id="sum"><small id="sumA">Choose a file to begin</small><b id="sumB">—</b></div>
+    <button id="action" class="go" disabled>See price</button>
+    <div id="doneBar" class="two" hidden><button id="again" type="button" class="ghost">Print again</button><button id="fresh" type="button">New print</button></div>
+  </div>
+</footer>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, set, push, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { firebaseConfig } from "./config.js";
 const db = getDatabase(initializeApp(firebaseConfig));
+
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const $ = id => document.getElementById(id);
-let isPdf = false, pdfDoc = null, imgEl = null, total = 1, cur = 1, crop = null, drag = null, timer;
-window.addEventListener("error", e => msg("Page error: " + e.message, "bad"));
-function msg(t, cls) { const m = $("msg"); m.textContent = t; m.className = "status " + (cls || ""); }
+const rs = p => "₹" + (p / 100).toFixed(2);
+const get = n => document.querySelector('input[name="' + n + '"]:checked').value;
+const setv = (n, v) => { document.querySelector('input[name="' + n + '"][value="' + v + '"]').checked = true; };
+const NOCONN = "Could not reach the server. Please try again.";
+const STATUS = { paid: "Payment received. Preparing to print…", printing: "Printing…", printed: "Printed. Please collect it from the shop." };
+const withTimeout = (p, ms, t) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(t)), ms))]);
 
+let isPdf = false, pdfDoc = null, imgEl = null, total = 1, cur = 1, crop = null, drag = null;
+let state = "quote", busyLabel = "", id = null, quote = null, unsubs = [], timer = null;
+
+window.addEventListener("error", e => note("Page error: " + e.message, "bad"));
+function note(t, cls) { const n = $("note"); n.textContent = t; n.className = cls || ""; }
+function step(n) { $("steps").hidden = n === 0; [...$("steps").children].forEach((li, i) => { li.className = i + 1 < n ? "on" : i + 1 === n ? "on now" : ""; }); }
+function ui() {
+  const a = $("action");
+  a.hidden = state === "done"; $("doneBar").hidden = state !== "done"; $("sum").hidden = state === "done";
+  a.disabled = state === "busy" || (state === "quote" && !$("file").files[0]);
+  a.textContent = state === "busy" ? (busyLabel || "Please wait…") : state === "pay" && quote ? "Pay " + rs(quote.amount) : "See price";
+}
+function newOrder() {
+  unsubs.forEach(f => f()); unsubs = []; clearTimeout(timer);
+  state = "quote"; quote = null; step(0); note("");
+  const f = $("file").files[0];
+  $("sumA").textContent = f ? f.name : "Choose a file to begin"; $("sumB").textContent = "—"; ui();
+}
+function invalidate() { if (state === "pay") newOrder(); }
+
+// ---------- file helpers ----------
 function loadImg(file) {
   return new Promise((res, rej) => {
     const i = new Image();
@@ -107,16 +203,14 @@ function saveInk(cv) {
   const x = cv.getContext("2d"), d = x.getImageData(0, 0, cv.width, cv.height), p = d.data;
   const n = p.length / 4, g = new Uint8Array(n), hist = new Uint32Array(256);
   let sum = 0;
-  for (let i = 0, j = 0; j < n; i += 4, j++) {
-    g[j] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); sum += g[j];
-  }
+  for (let i = 0, j = 0; j < n; i += 4, j++) { g[j] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); sum += g[j]; }
   const dark = sum / n < 110;
-  if (dark) for (let j = 0; j < n; j++) g[j] = 255 - g[j];   // light text on dark -> dark text on light
+  if (dark) for (let j = 0; j < n; j++) g[j] = 255 - g[j];
   let lo = 0, hi = 255;
   if (dark) {
     for (let j = 0; j < n; j++) hist[g[j]]++;
     const at = q => { let c = 0; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= n * q) return v; } return 255; };
-    lo = Math.min(at(0.005), 120); hi = Math.max(lo + 40, at(0.5));   // darkest -> pure black, background -> pure white
+    lo = Math.min(at(0.005), 120); hi = Math.max(lo + 40, at(0.5));
   }
   for (let i = 0, j = 0; j < n; i += 4, j++) {
     let v = dark ? Math.min(255, Math.max(0, (g[j] - lo) * 255 / (hi - lo))) : g[j];
@@ -141,8 +235,9 @@ function shrinkImage(img, c, ink) {
 // ---------- preview ----------
 function resetPreview() {
   pdfDoc = null; imgEl = null; clearCrop(); $("cropOn").checked = false;
-  $("cropHint").hidden = true; $("wrap").classList.remove("crop"); $("wrap").hidden = false; $("cropOn").closest("label").hidden = false; $("pages").value = ""; $("opts").hidden = true;
-  $("inkLabel").hidden = true; $("ink").checked = false;
+  $("cropHint").hidden = true; $("wrap").classList.remove("crop"); $("wrap").hidden = false; $("cropRow").hidden = false;
+  $("pages").value = ""; $("previewCard").hidden = true; $("inkRow").hidden = true; $("ink").checked = false;
+  $("pagesField").hidden = false; $("nav").hidden = false;
 }
 async function draw() {
   const cv = $("cv"), ctx = cv.getContext("2d");
@@ -161,13 +256,13 @@ async function draw() {
 }
 $("file").onchange = async () => {
   const f = $("file").files[0];
-  resetPreview(); msg("");
+  resetPreview(); newOrder();
+  $("fileName").textContent = f ? f.name : "Choose a PDF or photo";
   if (!f) return;
   isPdf = f.type === "application/pdf";
   try {
     if (isPdf && !window.pdfjsLib) {
-      $("opts").hidden = false; $("wrap").hidden = true; $("nav").hidden = true;
-      $("cropOn").closest("label").hidden = true; $("pagesLabel").hidden = false;
+      $("previewCard").hidden = false; $("wrap").hidden = true; $("nav").hidden = true; $("cropRow").hidden = true;
       $("pageInfo").textContent = "Preview is not available. You can still type the pages to print.";
       return;
     }
@@ -175,12 +270,13 @@ $("file").onchange = async () => {
       pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
       total = pdfDoc.numPages;
     } else { imgEl = await loadImg(f); total = 1; }
-    cur = 1; $("inkLabel").hidden = isPdf;
-    $("opts").hidden = false;
-    $("pagesLabel").hidden = !pdfDoc; $("nav").hidden = total < 2;
+    cur = 1; $("inkRow").hidden = isPdf;
+    $("previewCard").hidden = false;
+    $("pagesField").hidden = !pdfDoc; $("nav").hidden = total < 2;
     $("pageInfo").textContent = pdfDoc ? `This file has ${total} page(s).` : "";
+    $("sumA").textContent = f.name + (pdfDoc ? ` · ${total} page(s)` : "");
     await draw();
-  } catch (e) { resetPreview(); msg(e.message || "Could not read this file.", "bad"); }
+  } catch (e) { resetPreview(); note(e.message || "Could not read this file.", "bad"); }
 };
 $("prev").onclick = () => { if (cur > 1) { cur--; draw(); } };
 $("next").onclick = () => { if (cur < total) { cur++; draw(); } };
@@ -205,30 +301,31 @@ wrap.addEventListener("pointerdown", e => {
   wrap.setPointerCapture(e.pointerId); drag = frac(e); setCrop(drag, drag);
 });
 wrap.addEventListener("pointermove", e => { if (drag) setCrop(drag, frac(e)); });
-wrap.addEventListener("pointerup", () => { drag = null; if (crop && (crop.w < 0.03 || crop.h < 0.03)) clearCrop(); });
+wrap.addEventListener("pointerup", () => { drag = null; if (crop && (crop.w < 0.03 || crop.h < 0.03)) clearCrop(); invalidate(); });
 $("cropOn").onchange = () => {
   const on = $("cropOn").checked;
   $("cropHint").hidden = !on; wrap.classList.toggle("crop", on);
   if (!on) clearCrop();
+  invalidate();
 };
-$("cropClear").onclick = clearCrop;
-$("ink").onchange = () => { if ($("ink").checked) $("color").value = "bw"; };
+$("cropClear").onclick = () => { clearCrop(); invalidate(); };
 
-// ---------- order ----------
-const NOCONN = "Could not reach the server. Please try again.";
-const STATUS = {
-  paid: "Payment received. Preparing to print…",
-  printing: "Printing…",
-  printed: "Printed. Please collect it from the shop."
-};
-let id = null, quote = null, unsubs = [];
-const withTimeout = (p, ms, t) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(t)), ms))]);
+// ---------- options ----------
+const bump = d => { $("copies").value = Math.min(99, Math.max(1, (parseInt($("copies").value, 10) || 1) + d)); invalidate(); };
+$("minus").onclick = () => bump(-1);
+$("plus").onclick = () => bump(1);
+$("copies").oninput = invalidate;
+$("pages").oninput = invalidate;
+document.querySelectorAll('input[name="color"],input[name="orient"]').forEach(r => r.addEventListener("change", invalidate));
+$("ink").onchange = () => { if ($("ink").checked) setv("color", "bw"); invalidate(); };
 
-$("quote").onclick = async () => {
+// ---------- order flow ----------
+function fail(m) { clearTimeout(timer); state = "quote"; step(0); note(m, "bad"); ui(); }
+
+async function startQuote() {
   const file = $("file").files[0];
-  if (!file) return msg("Choose a file first.", "bad");
-  const btn = $("quote"); btn.disabled = true; msg("Uploading…");
-  $("price").textContent = ""; $("pay").hidden = true; $("done").hidden = true; clearTimeout(timer);
+  if (!file) return;
+  state = "busy"; busyLabel = "Uploading…"; step(1); note(""); ui();
   try {
     if (!isPdf && !imgEl) throw new Error("Could not read this image.");
     const data = isPdf ? await toBase64(file) : shrinkImage(imgEl, crop, $("ink").checked);
@@ -238,55 +335,67 @@ $("quote").onclick = async () => {
     await withTimeout(set(ref(db, `orders/${id}/job`), {
       name: file.name, kind: isPdf ? "pdf" : "image",
       copies: Math.min(99, Math.max(1, parseInt($("copies").value, 10) || 1)),
-      color: $("color").value, orient: $("orient").value,
+      color: get("color"), orient: get("orient"),
       pages: isPdf ? $("pages").value.trim().slice(0, 200) : "",
       crop: isPdf && crop ? crop : null,
       created: Date.now()
     }), 25000, NOCONN);
-    msg("Calculating price…");
-    timer = setTimeout(() => { msg("The print shop is not responding. Please try again later.", "bad"); btn.disabled = false; }, 45000);
+    busyLabel = "Calculating…"; ui();
+    timer = setTimeout(() => fail("The print shop is not responding. Please try again later."), 45000);
     watch();
-  } catch (e) { msg(e.message, "bad"); btn.disabled = false; }
-};
+  } catch (e) { fail(e.message); }
+}
 
 function watch() {
   unsubs.forEach(f => f());
   unsubs = [
     onValue(ref(db, `orders/${id}/quote`), s => {
       if (!s.exists()) return;
-      clearTimeout(timer); quote = s.val();
-      const rs = "₹" + (quote.amount / 100).toFixed(2);
-      $("price").textContent = `${quote.pages} page(s) × ${quote.copies} copies = ${rs}`;
-      $("pay").textContent = "Pay " + rs; $("pay").hidden = false; msg("");
+      clearTimeout(timer); quote = s.val(); state = "pay"; step(2);
+      $("sumA").textContent = `${quote.pages} page(s) × ${quote.copies} ${quote.copies === 1 ? "copy" : "copies"}`;
+      $("sumB").textContent = rs(quote.amount); note(""); ui();
     }),
     onValue(ref(db, `orders/${id}/status`), s => {
       const v = s.val(); if (!v || !STATUS[v]) return;
-      $("pay").hidden = true; $("done").hidden = v !== "printed"; msg(STATUS[v], v === "printed" ? "ok" : "");
+      if (v === "printed") { state = "done"; step(4); note(STATUS[v], "ok"); }
+      else { state = "busy"; busyLabel = "Printing…"; step(3); note(STATUS[v]); }
+      ui();
     }),
-    onValue(ref(db, `orders/${id}/error`), s => {
-      if (!s.exists()) return;
-      clearTimeout(timer); $("pay").hidden = true; msg(s.val(), "bad"); $("quote").disabled = false;
-    })
+    onValue(ref(db, `orders/${id}/error`), s => { if (s.exists()) fail(s.val()); })
   ];
 }
 
-$("again").onclick = () => {
-  $("done").hidden = true; $("price").textContent = ""; $("quote").disabled = false;
-  msg("Change anything if needed, then press See price. A new payment is needed.");
-};
+function pay() {
+  try {
+    const rz = new Razorpay({
+      key: quote.keyId, amount: quote.amount, currency: "INR", order_id: quote.orderId,
+      name: "Print Catalyst", description: "Print job", theme: { color: "#d81b60" },
+      handler: r => {
+        state = "busy"; busyLabel = "Confirming payment…"; step(3); ui();
+        set(ref(db, `orders/${id}/payment`), { payment_id: r.razorpay_payment_id, signature: r.razorpay_signature });
+      }
+    });
+    rz.open();
+  } catch (e) { note("Payment could not start. Check your connection and try again.", "bad"); }
+}
+
+$("action").onclick = () => (state === "pay" ? pay() : startQuote());
+$("again").onclick = () => { newOrder(); note("Change anything if needed, then press See price. A new payment is needed."); };
 $("fresh").onclick = () => location.reload();
 
-$("pay").onclick = () => {
-  const rz = new Razorpay({
-    key: quote.keyId, amount: quote.amount, currency: "INR", order_id: quote.orderId,
-    name: "Print Catalyst", description: "Print job",
-    handler: r => {
-      $("pay").hidden = true; msg("Confirming payment…");
-      set(ref(db, `orders/${id}/payment`), { payment_id: r.razorpay_payment_id, signature: r.razorpay_signature });
-    }
-  });
-  rz.open();
-};
+// ---------- install + offline ----------
+let deferred = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("installBtn").hidden = false; });
+$("installBtn").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("installBtn").hidden = true; };
+window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; $("iosTip").hidden = true; });
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+let tipSeen = false; try { tipSeen = localStorage.getItem("pc_ios_tip") === "1"; } catch (e) {}
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone && !tipSeen) $("iosTip").hidden = false;
+$("iosClose").onclick = () => { $("iosTip").hidden = true; try { localStorage.setItem("pc_ios_tip", "1"); } catch (e) {} };
+const net = () => { $("offline").hidden = navigator.onLine; };
+window.addEventListener("online", net); window.addEventListener("offline", net); net();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+ui();
 </script>
 </body>
 </html>
