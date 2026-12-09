@@ -116,13 +116,32 @@ auth.onAuthStateChanged(u => {
   if (j) joinTrip(j);
 });
 
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 function signIn() {
   const p = new firebase.auth.GoogleAuthProvider();
+  // Installed full-screen app: a popup can't open the keyboard on some phones, so use a full-page redirect.
+  // Inside an AppDesk frame Google refuses to load, so a popup is the only choice there.
+  if (standalone && !inFrame) return auth.signInWithRedirect(p);
   auth.signInWithPopup(p).catch(() => auth.signInWithRedirect(p));
 }
+auth.getRedirectResult().catch(e => alert(e.message));
+function emailIn(create) {
+  const e = $('#le').value.trim(), pw = $('#lp').value;
+  if (!e || !pw) return alert('Enter email and password.');
+  create ? auth.createUserWithEmailAndPassword(e, pw) : auth.signInWithEmailAndPassword(e, pw);
+}
+function resetPw() {
+  const e = $('#le').value.trim(); if (!e) return alert('Type your email first.');
+  auth.sendPasswordResetEmail(e).then(() => alert('Password reset email sent.'));
+}
 function renderLogin() {
-  app.innerHTML = `<div class="card c"><h1>🧳 Trip Expenses</h1><p class="mu">Split trip costs with friends and family.</p>
-  <button class="p" onclick="signIn()">Sign in with Google</button></div>`;
+  app.innerHTML = `<div class="card c" style="margin-top:8vh;padding:30px 14px"><h1>🧳 Trip Expenses</h1><p class="mu">Split trip costs with friends and family.</p>
+  <button class="p" onclick="signIn()">Sign in with Google</button></div>
+  <div class="card"><h2>Or use email</h2>
+    <div class="row"><input id="le" type="email" placeholder="Email" autocomplete="username"></div>
+    <div class="row"><input id="lp" type="password" placeholder="Password" autocomplete="current-password"></div>
+    <div class="row"><button class="p" onclick="emailIn(false)">Sign in</button><button onclick="emailIn(true)">Create account</button></div>
+    <button class="g" onclick="resetPw()">Forgot password?</button></div>`;
 }
 
 function renderTrips() {
