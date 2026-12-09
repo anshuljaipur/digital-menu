@@ -60,6 +60,12 @@ button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .q{white-space:nowrap;border-radius:20px;padding:7px 12px;font-size:14px;flex:0 0 auto}
 .q.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 @media(prefers-color-scheme:dark){.q.on{color:#06201d}}
+.up{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ln);background:var(--card);border-radius:12px;padding:11px 12px;cursor:pointer;flex:0 0 auto}
+.th{max-width:100%;max-height:160px;border-radius:10px;margin-bottom:8px}
+.ov{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.94);overflow:auto;padding:0 0 30px}
+.ov img{display:block;max-width:100%;margin:0 auto}
+.ovb{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:rgba(0,0,0,.7)}
+.ovb span{flex:1;color:#fff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -160,7 +166,7 @@ function openTrip(id) {
   unsubX = t.collection('exchanges').orderBy('date', 'desc').onSnapshot(s => { exch = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
 }
 function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); trip = null; renderTrips(); }
-function setTab(t) { tab = t; sheet = false; render(true); window.scrollTo(0, 0); }
+function setTab(t) { tab = t; sheet = false; edit = null; render(true); window.scrollTo(0, 0); }
 
 /* ---------- currency store maths ---------- */
 // Average cost method: each currency's rate = home-currency cost / units bought, using exchanges up to `date`.
@@ -224,15 +230,16 @@ const TABS = [
   ['fx', 'Currency', '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'],
   ['bal', 'Balances', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
   ['mem', 'People', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-2-5-4-5.5"/>']];
-let sheet = false;
-function openSheet() { sheet = true; $('.sheet').classList.add('open'); $('.bd').classList.add('on'); }
-function closeSheet() { sheet = false; $('.sheet') && $('.sheet').classList.remove('open'); $('.bd') && $('.bd').classList.remove('on'); }
+let sheet = false, edit = null, pendingImg = null, pendingImgDel = false;
+function openSheet() { edit = null; sheet = true; $('.sheet').classList.add('open'); $('.bd').classList.add('on'); }
+function closeSheet() { sheet = false; edit = null; pendingImg = null; pendingImgDel = false; qcat = ''; setTimeout(() => { if (!sheet) render(true); }, 260); $('.sheet') && $('.sheet').classList.remove('open'); $('.bd') && $('.bd').classList.remove('on'); }
 const sheetHtml = (title, inner) => `<div class="bd ${sheet ? 'on' : ''}" onclick="closeSheet()"></div>
   <div class="sheet ${sheet ? 'open' : ''}"><div class="grab"></div><div class="sh-t"><h2>${title}</h2><button class="g" onclick="closeSheet()">Close</button></div>${inner}</div>
   <button class="fab" onclick="openSheet()">+</button>`;
 
 function render(force) {
   if (!trip) return;
+  if (!force && sheet) return;   // never rebuild a form that is open
   const a = document.activeElement;
   if (!force && a && /INPUT|SELECT/.test(a.tagName) && a.closest('.sheet,.card')) return;  // don't wipe a form being typed in
   const B = base();
@@ -247,9 +254,9 @@ function render(force) {
       const pm = e.virtual ? 'Exchange charge' : (e.method === 'card' ? '💳 ' : '') + esc(who(e.paidBy));
       return `<div class="item"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
       <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}` : ''}</div></div>
-      <div style="text-align:right"><b>${fmt(e.amount * r)}</b><br>${e.virtual ? '' : `<button class="g" style="padding:0" onclick="delDoc('expenses','${e.id}')">delete</button>`}</div></div>`;
+      <div style="text-align:right"><b>${fmt(e.amount * r)}</b><br>${e.virtual ? '' : `${e.hasImg ? `<button class="g" style="padding:0 6px" onclick="viewInv('${e.id}')">📎${e.tallied ? '✅' : ''}</button>` : ''}<button class="g" style="padding:0 6px" onclick="startEdit('expenses','${e.id}')">edit</button><button class="g" style="padding:0 6px" onclick="delDoc('expenses','${e.id}')">delete</button>`}</div></div>`;
     }).join('') : '<p class="mu">Nothing yet. Tap + to add the first expense.</p>'}</div>`
-    + sheetHtml('New expense', `
+    + sheetHtml(edit && edit.col === 'expenses' ? 'Edit expense' : 'New expense', `
       <div class="qk">${QUICK.map(([i, n]) => `<button class="q" onclick="qk('${i}','${n}',this)">${i} ${n}</button>`).join('')}</div>
       <div class="row"><input id="ed" placeholder="What was it for?"></div>
       <div class="row"><input id="ea" type="number" inputmode="decimal" placeholder="Amount" oninput="exCalc('a')">
@@ -260,11 +267,13 @@ function render(force) {
       <div class="row"><select id="em" onchange="exMethod()"><option value="pool">Trip cash</option><option value="cash">Own cash</option><option value="card">💳 Card</option></select>
         <select id="ep">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} paid</option>`).join('')}</select></div>
       <div class="row"><input id="edt" type="date" value="${today()}"></div>
-      <div class="sf" id="sf" data-m="eq"><select id="sm" onchange="$('#sf').dataset.m=this.value;updRem()">
+      <div class="row"><label class="up">📷 Invoice photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
+      <img id="eit" class="th" style="display:none">
+      <div class="sf" id="sf" data-m="eq"><select id="sm" onchange="modeCh(this)">
         <option value="eq">Split equally</option><option value="ex">Exact amounts</option><option value="pc">Percentages</option><option value="sh">Shares</option></select>
-        <div class="chk">${trip.members.map((m, i) => `<label class="sr" data-i="${i}"><input type="checkbox" class="sc" checked onchange="updRem()">${esc(m)}<input class="sv" type="number" inputmode="decimal" placeholder="0" oninput="updRem()"></label>`).join('')}</div>
+        <div class="chk">${trip.members.map((m, i) => `<label class="sr" data-i="${i}"><input type="checkbox" class="sc" checked onchange="updRem()">${esc(m)}<input class="sv" type="number" inputmode="decimal" placeholder="0" oninput="svIn(this)"></label>`).join('')}</div>
         <div id="rem" class="mu"></div></div>
-      <button class="p" style="width:100%" onclick="addExp()">Add expense</button>`);
+      <button class="p" style="width:100%" onclick="addExp()">${edit && edit.col === 'expenses' ? 'Save changes' : 'Add expense'}</button>`);
   } else if (tab === 'fx') {
     const { P, rate } = pool();
     body = `<div class="card"><h2>Cash in hand</h2>${Object.keys(P).length ? Object.entries(P).map(([c, p]) => {
@@ -274,8 +283,8 @@ function render(force) {
     }).join('') : '<p class="mu">No exchanges yet. Tap + to log one (e.g. ' + esc(B) + ' → USD).</p>'}</div>
     <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => `<div class="item"><div class="grow"><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
       <div class="mu">${x.date} · ${esc(x.paidBy)} · rate ${(x.fromAmt / x.toAmt).toFixed(4)} · charges ${fmt(x.fee || 0)}</div></div>
-      <button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`
-    + sheetHtml('New exchange', `
+      <div><button class="g" onclick="startEdit('exchanges','${x.id}')">edit</button><button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`
+    + sheetHtml(edit && edit.col === 'exchanges' ? 'Edit exchange' : 'New exchange', `
       <div class="row"><input id="xd" type="date" value="${today()}"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
       <div class="row"><select id="xf" onchange="fxLbl()">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
         <input id="xfa" type="number" inputmode="decimal" placeholder="Amount given" oninput="fxCalc('f')"></div>
@@ -287,7 +296,7 @@ function render(force) {
       <div class="row"><input id="xta" type="number" inputmode="decimal" placeholder="Net amount received (auto)" oninput="fxCalc('t')"></div>
       <div class="row"><input id="xc" type="number" inputmode="decimal" placeholder="Charges / commission (in ${esc(B)})"></div>
       <div class="mu">Charges shared by:</div><div class="chk">${members('xs', true)}</div>
-      <div id="fxp" class="mu"></div><button class="p" style="width:100%" onclick="addFx()">Save exchange</button>`);
+      <div id="fxp" class="mu"></div><button class="p" style="width:100%" onclick="addFx()">${edit && edit.col === 'exchanges' ? 'Save changes' : 'Save exchange'}</button>`);
   } else if (tab === 'bal') {
     const { b, paid, share } = balances(), st = settle(b);
     body = `<div class="card"><h2>Who owes whom</h2>${st.length ? st.map(([f, t, am]) =>
@@ -297,10 +306,11 @@ function render(force) {
       <b class="${b[m] >= 0 ? 'pos' : 'neg'}">${b[m] >= 0 ? '+' : '−'}${fmt(Math.abs(b[m]))}</b></div>`).join('')}</div>
     <button style="width:100%" onclick="exportCSV()">Export CSV</button>`;
   } else {
-    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map(m => `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow">${esc(m)}</div></div>`).join('')}
+    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow">${esc(m)}</div><button class="g" onclick="renMember(${i})">edit</button><button class="g" onclick="delMember(${i})">delete</button></div>`).join('')}
       <div class="row" style="margin-top:10px"><input id="mn" placeholder="Add a person by name"><button class="p" onclick="addMember()">Add</button></div></div>
     <div class="card"><h2>Invite</h2><p class="mu">Friends sign in with Google via this link and join automatically.</p>
-      <button class="p" onclick="copyLink()">Copy invite link</button></div>`;
+      <button class="p" onclick="copyLink()">Copy invite link</button></div>
+    <button style="width:100%;margin-bottom:12px" onclick="renTrip()">Rename trip</button>`;
   }
   app.innerHTML = `<div class="hd"><button class="g" onclick="back()">‹</button><h1>${esc(trip.name)}</h1><i></i></div>${body}
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
@@ -319,11 +329,27 @@ function splitCalc() {
   else { v.forEach(x => x.v > 0 && (map[x.n] = amt * x.v / sum)); rem = sum > 0 ? 0 : 1; }
   return { map, rem, mode };
 }
+function autoFill() {   // first people's shares typed -> the rest is shared across people you haven't touched; last one gets the exact remainder
+  const mode = $('#sm') && $('#sm').value; if (mode !== 'ex' && mode !== 'pc') return;
+  const total = mode === 'ex' ? (parseFloat($('#ea').value) || 0) : 100;
+  let used = 0; const auto = [];
+  document.querySelectorAll('.sr').forEach(r => { const i = r.querySelector('.sv'); r.dataset.man === '1' ? used += parseFloat(i.value) || 0 : auto.push(i); });
+  if (!auto.length) return;
+  const rest = Math.round((total - used) * 100) / 100, per = Math.floor(Math.max(rest, 0) / auto.length * 100) / 100;
+  auto.forEach((i, k) => { const v = k === auto.length - 1 ? Math.round((rest - per * (auto.length - 1)) * 100) / 100 : per; i.value = v > 0 ? v : ''; });
+}
+function svIn(el) { el.closest('.sr').dataset.man = el.value === '' ? '0' : '1'; updRem(); }
+function modeCh(el) {
+  $('#sf').dataset.m = el.value;
+  document.querySelectorAll('.sr').forEach(r => { r.dataset.man = '0'; r.querySelector('.sv').value = ''; });
+  updRem();
+}
 function updRem() {
   const el = $('#rem'); if (!el) return;
-  const { rem, mode } = splitCalc();
-  el.innerHTML = mode === 'ex' ? `Left to assign: <b class="${Math.abs(rem) < 0.01 ? 'pos' : 'neg'}">${n2(rem)}</b>`
-    : mode === 'pc' ? `Left to assign: <b class="${Math.abs(rem) < 0.01 ? 'pos' : 'neg'}">${n2(rem)}%</b>` : '';
+  autoFill();
+  const { rem, mode } = splitCalc(), hint = '<br>Edit a share and the rest fills in for people you have not touched. Clear a field to make it automatic again.';
+  el.innerHTML = mode === 'ex' ? `Left to assign: <b class="${Math.abs(rem) < 0.01 ? 'pos' : 'neg'}">${n2(rem)}</b>${hint}`
+    : mode === 'pc' ? `Left to assign: <b class="${Math.abs(rem) < 0.01 ? 'pos' : 'neg'}">${n2(rem)}%</b>${hint}` : '';
 }
 let qcat = '';
 const QUICK = [['🍽️', 'Food'], ['🚕', 'Transport'], ['🏨', 'Stay'], ['🎟️', 'Tickets'], ['🛍️', 'Shopping'], ['⛽', 'Fuel'], ['☕', 'Snacks'], ['💆', 'Tips'], ['📦', 'Other']];
@@ -352,11 +378,20 @@ async function addExp() {
   if ((mode === 'ex' || mode === 'pc') && Math.abs(rem) >= 0.01) return alert('The split does not add up yet.');
   const rate = cur !== base() ? parseFloat($('#er').value) : 0;
   if (method === 'card' && cur !== base() && !(rate > 0)) return alert('For a card payment, enter the rate or the net amount charged to your card.');
-  await sub('expenses').add({ desc, amount, cur, method, paidBy: method === 'pool' ? CASH : $('#ep').value, split: map, date: $('#edt').value || today(),
-    ...(rate > 0 ? { rate } : {}), ...(qcat ? { cat: qcat } : {}), by: user.uid, ts: Date.now() });
-  qcat = ''; sheet = false; render(true);
+  const D = firebase.firestore.FieldValue.delete(), opt = (k, v) => v ? { [k]: v } : (edit ? { [k]: D } : {});
+  const data = { desc, amount, cur, method, paidBy: method === 'pool' ? CASH : $('#ep').value, split: map, date: $('#edt').value || today(),
+    ...opt('rate', rate > 0 && rate), ...opt('cat', qcat), ...(pendingImg ? { hasImg: true } : pendingImgDel ? { hasImg: D } : {}) };
+  const ref = edit ? sub('expenses').doc(edit.id) : sub('expenses').doc();
+  if (pendingImg) await sub('invoices').doc(ref.id).set({ img: pendingImg, ts: Date.now() });
+  else if (pendingImgDel) await sub('invoices').doc(ref.id).delete();
+  edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
+  qcat = ''; sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
 }
-async function delDoc(col, id) { if (confirm('Delete this entry?')) await sub(col).doc(id).delete(); }
+async function delDoc(col, id) {
+  if (!confirm('Delete this entry?')) return;
+  await sub(col).doc(id).delete();
+  if (col === 'expenses') sub('invoices').doc(id).delete().catch(() => {});
+}
 
 /* ---------- exchanges ---------- */
 // Rate means: 1 [to currency] = rate [from currency]  (e.g. 1 USD = 83.50 ₹)
@@ -379,9 +414,9 @@ async function addFx() {
   const from = $('#xf').value, to = $('#xt').value.trim().toUpperCase(), fromAmt = parseFloat($('#xfa').value), toAmt = parseFloat($('#xta').value);
   if (!to || to === from || !(fromAmt > 0) || !(toAmt > 0)) return alert('Enter both currencies and both amounts.');
   const feeSplit = [...document.querySelectorAll('.xs:checked')].map(c => trip.members[+c.value]);
-  await sub('exchanges').add({ date: $('#xd').value || today(), from, fromAmt, to, toAmt, fee: parseFloat($('#xc').value) || 0,
-    feeSplit, paidBy: $('#xp').value, by: user.uid, ts: Date.now() });
-  sheet = false; render(true);
+  const data = { date: $('#xd').value || today(), from, fromAmt, to, toAmt, fee: parseFloat($('#xc').value) || 0, feeSplit, paidBy: $('#xp').value };
+  edit ? await sub('exchanges').doc(edit.id).update(data) : await sub('exchanges').add({ ...data, by: user.uid, ts: Date.now() });
+  sheet = false; edit = null; render(true);
 }
 async function writeOff(c) {
   const { P, rate } = pool(), p = P[c];
@@ -389,6 +424,93 @@ async function writeOff(c) {
   if (!confirm(`Count the unspent ${n2(left)} ${c} (≈ ${fmt(left * rate(c))}) as a shared expense?`)) return;
   const m = {}; trip.members.forEach(n => m[n] = left / trip.members.length);
   await sub('expenses').add({ desc: `Unspent ${c} cash written off`, amount: left, cur: c, paidBy: CASH, split: m, date: today(), by: user.uid, ts: Date.now() });
+}
+
+/* ---------- edit / invoices / members ---------- */
+function startEdit(col, id) {
+  edit = { col, id }; pendingImg = null; pendingImgDel = false; sheet = true; render(true);
+  const o = (col === 'expenses' ? exps : exch).find(x => x.id === id);
+  col === 'expenses' ? fillExp(o) : fillFx(o);
+}
+function fillExp(e) {
+  const ec = $('#ec'); if (![...ec.options].some(o => o.value === e.cur)) ec.add(new Option(e.cur));
+  $('#ed').value = e.desc; $('#ea').value = e.amount; ec.value = e.cur; exCur();
+  if (e.rate > 0) { $('#er').value = e.rate; $('#en').value = +(e.amount * e.rate).toFixed(2); }
+  $('#em').value = e.method || (e.paidBy === CASH ? 'pool' : 'cash'); if (e.paidBy !== CASH) $('#ep').value = e.paidBy; exMethod();
+  $('#edt').value = e.date; qcat = e.cat || '';
+  const rows = [...document.querySelectorAll('.sr')], vals = Object.values(e.split);
+  if (vals.every(v => Math.abs(v - vals[0]) < 0.005)) rows.forEach(r => r.querySelector('.sc').checked = trip.members[+r.dataset.i] in e.split);
+  else {
+    $('#sm').value = 'ex'; $('#sf').dataset.m = 'ex';
+    rows.forEach(r => { const v = e.split[trip.members[+r.dataset.i]]; r.querySelector('.sv').value = v !== undefined ? +v.toFixed(4) : 0; r.dataset.man = '1'; });
+  }
+  if (e.hasImg) { $('#eip').textContent = 'Invoice attached'; $('#eir').style.display = ''; }
+  updRem();
+}
+function fillFx(x) {
+  const f = $('#xf'); if (![...f.options].some(o => o.value === x.from)) f.add(new Option(x.from));
+  $('#xd').value = x.date; $('#xp').value = x.paidBy; f.value = x.from; $('#xfa').value = x.fromAmt; $('#xt').value = x.to;
+  $('#xta').value = x.toAmt; $('#xr').value = +(x.fromAmt / x.toAmt).toFixed(4); $('#xc').value = x.fee || '';
+  const fs = x.feeSplit && x.feeSplit.length ? x.feeSplit : trip.members;
+  document.querySelectorAll('.xs').forEach(c => c.checked = fs.includes(trip.members[+c.value]));
+  fxLbl(); fxPrev();
+}
+function pickImg(inp) {   // shrink the photo so it fits comfortably in Firestore
+  const f = inp.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1100 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      let q = .7, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 700000 && q > .3) { q -= .1; d = c.toDataURL('image/jpeg', q); }
+      pendingImg = d; pendingImgDel = false;
+      $('#eip').textContent = `Invoice ready (${Math.round(d.length / 1024)} KB)`; $('#eit').src = d; $('#eit').style.display = ''; $('#eir').style.display = '';
+    };
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+function rmImg() { pendingImg = null; pendingImgDel = true; $('#eip').textContent = 'Invoice will be removed'; $('#eit').style.display = 'none'; $('#eir').style.display = 'none'; }
+async function viewInv(id) {
+  const e = exps.find(x => x.id === id), d = await sub('invoices').doc(id).get();
+  if (!d.exists) return alert('Invoice image not found.');
+  const o = document.createElement('div'); o.className = 'ov'; o.id = 'ov';
+  o.innerHTML = `<div class="ovb"><button onclick="closeOv()">Close</button><span>${esc(e ? e.desc : '')}</span><button class="p" onclick="tally('${id}')">${e && e.tallied ? '✅ Tallied' : 'Mark tallied'}</button></div><img src="${d.data().img}">`;
+  document.body.appendChild(o);
+}
+function closeOv() { const o = $('#ov'); o && o.remove(); }
+async function tally(id) { const e = exps.find(x => x.id === id); await sub('expenses').doc(id).update({ tallied: !(e && e.tallied) }); closeOv(); }
+async function renMember(i) {   // renames everywhere: members, who paid, splits, exchanges
+  const old = trip.members[i], nn = (prompt('Rename member', old) || '').trim();
+  if (!nn || nn === old) return;
+  if (trip.members.includes(nn)) return alert('That name already exists.');
+  const batch = db.batch(), tr = db.collection(TRIPS).doc(trip.id);
+  batch.update(tr, { members: trip.members.map(m => m === old ? nn : m) });
+  exps.forEach(e => {
+    const u = {}; if (e.paidBy === old) u.paidBy = nn;
+    if (old in e.split) { const sp = { ...e.split }; sp[nn] = sp[old]; delete sp[old]; u.split = sp; }
+    if (Object.keys(u).length) batch.update(tr.collection('expenses').doc(e.id), u);
+  });
+  exch.forEach(x => {
+    const u = {}; if (x.paidBy === old) u.paidBy = nn;
+    if (x.feeSplit && x.feeSplit.includes(old)) u.feeSplit = x.feeSplit.map(m => m === old ? nn : m);
+    if (Object.keys(u).length) batch.update(tr.collection('exchanges').doc(x.id), u);
+  });
+  await batch.commit();
+}
+async function delMember(i) {
+  const m = trip.members[i];
+  if (trip.members.length <= 1) return alert('A trip needs at least one member.');
+  if (exps.some(e => e.paidBy === m || m in e.split) || exch.some(x => x.paidBy === m || (x.feeSplit || []).includes(m)))
+    return alert(m + ' is used in expenses or exchanges. Edit or delete those entries first (or rename the member instead).');
+  if (confirm('Remove ' + m + ' from this trip?')) await db.collection(TRIPS).doc(trip.id).update({ members: firebase.firestore.FieldValue.arrayRemove(m) });
+}
+async function renTrip() {
+  const n = (prompt('Trip name', trip.name) || '').trim();
+  if (n) await db.collection(TRIPS).doc(trip.id).update({ name: n });
 }
 
 /* ---------- misc ---------- */
