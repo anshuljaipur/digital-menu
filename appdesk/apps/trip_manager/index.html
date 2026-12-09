@@ -81,6 +81,7 @@ function installCard() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) ? '<div class="card mu">To install: tap the Share button, then "Add to Home Screen".</div>' : '';
 }
 async function doInstall() { dip.prompt(); await dip.userChoice; dip = null; trip ? render(true) : renderTrips(); }
+window.addEventListener('unhandledrejection', e => alert((e.reason && e.reason.message) || e.reason));   // show save errors instead of failing silently
 const TRIPS = 'tripexp_trips';   // namespaced so it never clashes with other AppDesk apps
 const auth = firebase.auth(), db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(() => {});   // works offline, syncs when back online
