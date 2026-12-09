@@ -10,5 +10,6 @@
   {"name":"Insurance_Tracker","icon":"📅","path":"apps/insurance/index.html"},
   {"name":"Print-It","icon":"🖨️","path":"../print-it/order.html"},
   {"name":"Trip-Manager","icon":"✈️","path":"apps/trip_manager/index.html"},
+  {"name":"KeyBoard Test","icon":"⌨️","path":"apps/trip_manager/keyboard-test.html"},
   {"name":"NewsPaper Tracker","icon":"🗞️","path":"apps/newspaper/index.html"}
 ]
