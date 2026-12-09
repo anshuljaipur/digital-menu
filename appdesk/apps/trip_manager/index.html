@@ -2,35 +2,60 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trip Expenses</title>
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trip Expenses">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--ac:#0f766e;--ln:#e5e7eb;--bad:#b91c1c;--ok:#15803d}
-@media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2026;--tx:#e8eaed;--mu:#9aa3ad;--ac:#2dd4bf;--ln:#2d343c;--bad:#f87171;--ok:#4ade80}}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
-.wrap{max-width:720px;margin:0 auto;padding:14px}
-.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:12px}
+:root{--bg:#f2f4f7;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--ac:#0f766e;--ln:#e8eaee;--bad:#dc2626;--ok:#16a34a;--sh:0 1px 3px rgba(0,0,0,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1014;--card:#1a1f25;--tx:#e8eaed;--mu:#9aa3ad;--ac:#2dd4bf;--ln:#2a3038;--bad:#f87171;--ok:#4ade80;--sh:none}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;overscroll-behavior-y:none}
+body{font:15px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--tx);-webkit-user-select:none;user-select:none}
+input{-webkit-user-select:text;user-select:text}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px calc(90px + env(safe-area-inset-bottom))}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--sh)}
 h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}
-input,select,button{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx);width:100%}
-button{width:auto;cursor:pointer}
-button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+input,select,button{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border:1px solid var(--ln);background:var(--card);color:var(--tx);width:100%}
+button{width:auto;cursor:pointer;transition:transform .08s}button:active{transform:scale(.97)}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
 @media(prefers-color-scheme:dark){button.p{color:#06201d}}
-button.g{background:none;color:var(--mu);border:0}
+button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .row>*{flex:1;min-width:110px}.row>button{flex:0 0 auto;min-width:0}
-.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px}
-.tabs{display:flex;gap:6px;margin-bottom:12px}
-.tabs button{flex:1;padding:9px 4px}.tabs .on{background:var(--ac);color:#fff;border-color:var(--ac)}
-@media(prefers-color-scheme:dark){.tabs .on{color:#06201d}}
-.item{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}
-.item:last-child{border:0}.mu{color:var(--mu);font-size:13px}
+.top{display:flex;justify-content:space-between;align-items:center;padding:calc(18px + env(safe-area-inset-top)) 0 12px}
+.top h1{font-size:28px}
+.hd{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;margin:0 -14px 12px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:var(--bg);border-bottom:1px solid var(--ln)}
+.hd h1{flex:1;text-align:center;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd button{font-size:22px;width:40px;padding:4px;color:var(--ac)}.hd i{width:40px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--card);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom)}
+.bar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;border-radius:0;padding:8px 0 6px;font-size:11px;color:var(--mu)}
+.bar button.on{color:var(--ac);font-weight:600}
+.fab{position:fixed;right:16px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:6;width:56px;height:56px;border-radius:28px;font-size:30px;line-height:1;padding:0;background:var(--ac);color:#fff;border:0;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+@media(prefers-color-scheme:dark){.fab{color:#06201d}}
+.bd{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}.bd.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:9;max-width:720px;margin:0 auto;max-height:90vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:8px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease}
+.sheet.open{transform:none}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--ln);margin:2px auto 10px}
+.sh-t{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.sh-t h2{margin:0;font-size:18px}
+.hero{background:linear-gradient(135deg,#0f766e,#0e9f8f);color:#fff;border-radius:20px;padding:18px;margin-bottom:12px}
+.hero .mu{color:rgba(255,255,255,.8)}.big{font-size:32px;font-weight:700;letter-spacing:-.5px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--ln)}
+.item:last-child{border:0}.grow{flex:1;min-width:0}.mu{color:var(--mu);font-size:13px}
+.av{flex:0 0 38px;height:38px;border-radius:19px;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+@media(prefers-color-scheme:dark){.av{color:#06201d}}
 .pos{color:var(--ok)}.neg{color:var(--bad)}
 .chk{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.chk label{display:flex;gap:6px;align-items:center;border:1px solid var(--ln);border-radius:20px;padding:5px 10px;cursor:pointer}
-.chk input{width:auto;padding:0}.chk input.sv{width:80px;padding:4px 6px}
+.chk label{display:flex;gap:6px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:6px 12px;cursor:pointer}
+.chk input{width:auto;padding:0}.chk input.sv{width:84px;padding:4px 8px}
 .sf[data-m=eq] .sv{display:none}.sf:not([data-m=eq]) .sc{display:none}
-.c{text-align:center;padding:40px 14px}
+.c{text-align:center;padding:60px 14px;margin-top:20vh}
 </style>
 </head>
 <body>
@@ -46,8 +71,19 @@ const cfg = typeof firebaseConfig !== 'undefined' ? firebaseConfig : (window.FIR
   apiKey: "PASTE_API_KEY", authDomain: "appdesk-f7c37.firebaseapp.com", projectId: "appdesk-f7c37", appId: "PASTE_APP_ID"
 });
 if (!firebase.apps.length) firebase.initializeApp(cfg);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let dip = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); dip = e; trip ? render(true) : user && renderTrips(); });
+function installCard() {
+  if (standalone) return '';
+  if (dip) return '<div class="card"><button class="p" style="width:100%" onclick="doInstall()">Install app on this device</button></div>';
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) ? '<div class="card mu">To install: tap the Share button, then "Add to Home Screen".</div>' : '';
+}
+async function doInstall() { dip.prompt(); await dip.userChoice; dip = null; trip ? render(true) : renderTrips(); }
 const TRIPS = 'tripexp_trips';   // namespaced so it never clashes with other AppDesk apps
 const auth = firebase.auth(), db = firebase.firestore();
+db.enablePersistence({ synchronizeTabs: true }).catch(() => {});   // works offline, syncs when back online
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -84,7 +120,7 @@ function renderTrips() {
   <div class="card"><h2>New trip</h2><div class="row">
     <input id="tn" placeholder="Trip name (e.g. Bali 2027)"><input id="tc" placeholder="Home currency" value="₹" style="max-width:110px">
     <button class="p" onclick="createTrip()">Create</button></div></div>
-  <div class="card"><h2>Your trips</h2>${trips.length ? trips.map(t =>
+  ${installCard()}<div class="card"><h2>Your trips</h2>${trips.length ? trips.map(t =>
     `<div class="item" style="cursor:pointer" onclick="openTrip('${t.id}')"><b>${esc(t.name)}</b><span class="mu">${t.members.length} people ›</span></div>`).join('')
     : '<p class="mu">No trips yet. Create one, or open a shared invite link.</p>'}</div>`;
 }
@@ -119,7 +155,7 @@ function openTrip(id) {
   unsubX = t.collection('exchanges').orderBy('date', 'desc').onSnapshot(s => { exch = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
 }
 function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); trip = null; renderTrips(); }
-function setTab(t) { tab = t; render(true); }
+function setTab(t) { tab = t; sheet = false; render(true); window.scrollTo(0, 0); }
 
 /* ---------- currency store maths ---------- */
 // Average cost method: each currency's rate = home-currency cost / units bought, using exchanges up to `date`.
@@ -177,35 +213,57 @@ function settle(b) {
 function members(cls, checked) {
   return trip.members.map((m, i) => `<label><input type="checkbox" class="${cls}" value="${i}" ${checked ? 'checked' : ''}>${esc(m)}</label>`).join('');
 }
+const svg = p => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const TABS = [
+  ['exp', 'Expenses', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
+  ['fx', 'Currency', '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'],
+  ['bal', 'Balances', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
+  ['mem', 'People', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-2-5-4-5.5"/>']];
+let sheet = false;
+function openSheet() { sheet = true; $('.sheet').classList.add('open'); $('.bd').classList.add('on'); }
+function closeSheet() { sheet = false; $('.sheet') && $('.sheet').classList.remove('open'); $('.bd') && $('.bd').classList.remove('on'); }
+const sheetHtml = (title, inner) => `<div class="bd ${sheet ? 'on' : ''}" onclick="closeSheet()"></div>
+  <div class="sheet ${sheet ? 'open' : ''}"><div class="grab"></div><div class="sh-t"><h2>${title}</h2><button class="g" onclick="closeSheet()">Close</button></div>${inner}</div>
+  <button class="fab" onclick="openSheet()">+</button>`;
+
 function render(force) {
   if (!trip) return;
   const a = document.activeElement;
-  if (!force && a && /INPUT|SELECT/.test(a.tagName) && a.closest('.card')) return;  // don't wipe a form being typed in
+  if (!force && a && /INPUT|SELECT/.test(a.tagName) && a.closest('.sheet,.card')) return;  // don't wipe a form being typed in
   const B = base();
   let body = '';
   if (tab === 'exp') {
     const total = exps.reduce((s, e) => s + e.amount * erate(e), 0);
-    body = `<div class="card"><h2>Add expense</h2>
+    body = `<div class="hero"><div class="mu">Total spent</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>
+    <div class="card">${exps.length ? exps.map(e => {
+      const r = erate(e), names = Object.keys(e.split).join(', ');
+      return `<div class="item"><div class="av">${esc((who(e.paidBy) || '?')[0].toUpperCase())}</div><div class="grow"><b>${esc(e.desc)}</b>
+      <div class="mu">${esc(who(e.paidBy))} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)}${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}` : ''}</div></div>
+      <div style="text-align:right"><b>${fmt(e.amount * r)}</b><br><button class="g" style="padding:0" onclick="delDoc('expenses','${e.id}')">delete</button></div></div>`;
+    }).join('') : '<p class="mu">Nothing yet. Tap + to add the first expense.</p>'}</div>`
+    + sheetHtml('New expense', `
       <div class="row"><input id="ed" placeholder="What was it for?"></div>
       <div class="row"><input id="ea" type="number" inputmode="decimal" placeholder="Amount" oninput="updRem()">
-        <select id="ec">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
-        <input id="er" type="number" inputmode="decimal" placeholder="Rate override (optional)"></div>
+        <select id="ec">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
+      <div class="row"><input id="er" type="number" inputmode="decimal" placeholder="Rate override (optional)"></div>
       <div class="row"><select id="ep"><option value="${CASH}">Paid from trip cash</option>${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} paid</option>`).join('')}</select>
         <input id="edt" type="date" value="${today()}"></div>
       <div class="sf" id="sf" data-m="eq"><select id="sm" onchange="$('#sf').dataset.m=this.value;updRem()">
         <option value="eq">Split equally</option><option value="ex">Exact amounts</option><option value="pc">Percentages</option><option value="sh">Shares</option></select>
         <div class="chk">${trip.members.map((m, i) => `<label class="sr" data-i="${i}"><input type="checkbox" class="sc" checked onchange="updRem()">${esc(m)}<input class="sv" type="number" inputmode="decimal" placeholder="0" oninput="updRem()"></label>`).join('')}</div>
         <div id="rem" class="mu"></div></div>
-      <button class="p" onclick="addExp()">Add</button></div>
-    <div class="card"><h2>Expenses · ${fmt(total)}</h2>${exps.length ? exps.map(e => {
-      const r = erate(e), names = Object.keys(e.split).join(', ');
-      return `<div class="item"><div><b>${esc(e.desc)}</b>
-      <div class="mu">${esc(who(e.paidBy))} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${e.cur}${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}` : ''}</div></div>
-      <div style="text-align:right"><b>${fmt(e.amount * r)}</b><br><button class="g" style="padding:0" onclick="delDoc('expenses','${e.id}')">delete</button></div></div>`;
-    }).join('') : '<p class="mu">Nothing yet.</p>'}</div>`;
+      <button class="p" style="width:100%" onclick="addExp()">Add expense</button>`);
   } else if (tab === 'fx') {
     const { P, rate } = pool();
-    body = `<div class="card"><h2>Currency exchange</h2><p class="mu">Log every conversion (${B} → USD → local). Rates feed the expenses automatically.</p>
+    body = `<div class="card"><h2>Cash in hand</h2>${Object.keys(P).length ? Object.entries(P).map(([c, p]) => {
+      const spent = exps.filter(e => e.cur === c && e.paidBy === CASH).reduce((s, e) => s + e.amount, 0), left = p.bought - p.sold - spent;
+      return `<div class="item"><div class="grow"><b>${esc(c)}</b><div class="mu">Bought ${n2(p.bought)} · avg ${rate(c).toFixed(4)} ${esc(B)}/${esc(c)}<br>Spent from cash ${n2(spent)} · left ${n2(left)} (≈ ${fmt(left * rate(c))})</div></div>
+      ${left > 0.005 ? `<button onclick="writeOff('${esc(c)}')">Write off</button>` : ''}</div>`;
+    }).join('') : '<p class="mu">No exchanges yet. Tap + to log one (e.g. ' + esc(B) + ' → USD).</p>'}</div>
+    <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => `<div class="item"><div class="grow"><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
+      <div class="mu">${x.date} · ${esc(x.paidBy)} · rate ${(x.fromAmt / x.toAmt).toFixed(4)} · charges ${fmt(x.fee || 0)}</div></div>
+      <button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`
+    + sheetHtml('New exchange', `
       <div class="row"><input id="xd" type="date" value="${today()}"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
       <div class="row"><select id="xf">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
         <input id="xfa" type="number" inputmode="decimal" placeholder="Amount given" oninput="fxPrev()"></div>
@@ -214,32 +272,23 @@ function render(force) {
         <input id="xta" type="number" inputmode="decimal" placeholder="Net amount received" oninput="fxPrev()"></div>
       <div class="row"><input id="xc" type="number" inputmode="decimal" placeholder="Charges / commission (in ${esc(B)})"></div>
       <div class="mu">Charges shared by:</div><div class="chk">${members('xs', true)}</div>
-      <div id="fxp" class="mu"></div><button class="p" onclick="addFx()">Save exchange</button></div>
-    <div class="card"><h2>Cash in hand</h2>${Object.keys(P).length ? Object.entries(P).map(([c, p]) => {
-      const spent = exps.filter(e => e.cur === c && e.paidBy === CASH).reduce((s, e) => s + e.amount, 0), left = p.bought - p.sold - spent;
-      return `<div class="item"><div><b>${esc(c)}</b><div class="mu">Bought ${n2(p.bought)} · avg ${rate(c).toFixed(4)} ${esc(B)}/${esc(c)}<br>Spent from cash ${n2(spent)} · left ${n2(left)} (≈ ${fmt(left * rate(c))})</div></div>
-      ${left > 0.005 ? `<button onclick="writeOff('${esc(c)}')">Write off as expense</button>` : ''}</div>`;
-    }).join('') : '<p class="mu">No exchanges yet.</p>'}</div>
-    <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => `<div class="item"><div><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
-      <div class="mu">${x.date} · ${esc(x.paidBy)} · rate ${(x.fromAmt / x.toAmt).toFixed(4)} · charges ${fmt(x.fee || 0)}</div></div>
-      <button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`;
+      <div id="fxp" class="mu"></div><button class="p" style="width:100%" onclick="addFx()">Save exchange</button>`);
   } else if (tab === 'bal') {
     const { b, paid, share } = balances(), st = settle(b);
     body = `<div class="card"><h2>Who owes whom</h2>${st.length ? st.map(([f, t, am]) =>
       `<div class="item"><span><b>${esc(f)}</b> pays <b>${esc(t)}</b></span><b>${fmt(am)}</b></div>`).join('') : '<p class="mu">All settled 🎉</p>'}</div>
-    <div class="card"><h2>Per person</h2>${trip.members.map(m => `<div class="item"><div><b>${esc(m)}</b>
+    <div class="card"><h2>Per person</h2>${trip.members.map(m => `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow"><b>${esc(m)}</b>
       <div class="mu">Paid/funded ${fmt(paid[m] || 0)} · Share ${fmt(share[m] || 0)}</div></div>
       <b class="${b[m] >= 0 ? 'pos' : 'neg'}">${b[m] >= 0 ? '+' : '−'}${fmt(Math.abs(b[m]))}</b></div>`).join('')}</div>
-    <button onclick="exportCSV()">Export CSV</button>`;
+    <button style="width:100%" onclick="exportCSV()">Export CSV</button>`;
   } else {
-    body = `<div class="card"><h2>Members</h2>${trip.members.map(m => `<div class="item"><span>${esc(m)}</span></div>`).join('')}
+    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map(m => `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow">${esc(m)}</div></div>`).join('')}
       <div class="row" style="margin-top:10px"><input id="mn" placeholder="Add a person by name"><button class="p" onclick="addMember()">Add</button></div></div>
     <div class="card"><h2>Invite</h2><p class="mu">Friends sign in with Google via this link and join automatically.</p>
       <button class="p" onclick="copyLink()">Copy invite link</button></div>`;
   }
-  app.innerHTML = `<div class="top"><button class="g" onclick="back()">‹ Trips</button><h1>${esc(trip.name)}</h1><span></span></div>
-  <div class="tabs">${[['exp', 'Expenses'], ['fx', 'Currency'], ['bal', 'Balances'], ['mem', 'People']].map(([k, l]) =>
-    `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${l}</button>`).join('')}</div>${body}`;
+  app.innerHTML = `<div class="hd"><button class="g" onclick="back()">‹</button><h1>${esc(trip.name)}</h1><i></i></div>${body}
+  <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
   if (tab === 'exp') updRem();
 }
 
@@ -267,6 +316,7 @@ async function addExp() {
   const rate = parseFloat($('#er').value);
   await sub('expenses').add({ desc, amount, cur: $('#ec').value, paidBy: $('#ep').value, split: map, date: $('#edt').value || today(),
     ...(rate > 0 ? { rate } : {}), by: user.uid, ts: Date.now() });
+  sheet = false; render(true);
 }
 async function delDoc(col, id) { if (confirm('Delete this entry?')) await sub(col).doc(id).delete(); }
 
@@ -281,6 +331,7 @@ async function addFx() {
   const feeSplit = [...document.querySelectorAll('.xs:checked')].map(c => trip.members[+c.value]);
   await sub('exchanges').add({ date: $('#xd').value || today(), from, fromAmt, to, toAmt, fee: parseFloat($('#xc').value) || 0,
     feeSplit, paidBy: $('#xp').value, by: user.uid, ts: Date.now() });
+  sheet = false; render(true);
 }
 async function writeOff(c) {
   const { P, rate } = pool(), p = P[c];
