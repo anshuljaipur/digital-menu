@@ -266,11 +266,14 @@ function render(force) {
       <button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`
     + sheetHtml('New exchange', `
       <div class="row"><input id="xd" type="date" value="${today()}"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
-      <div class="row"><select id="xf">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
-        <input id="xfa" type="number" inputmode="decimal" placeholder="Amount given" oninput="fxPrev()"></div>
-      <div class="row"><input id="xt" list="cl" placeholder="To currency (e.g. USD)" style="text-transform:uppercase">
+      <div class="row"><select id="xf" onchange="fxLbl()">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
+        <input id="xfa" type="number" inputmode="decimal" placeholder="Amount given" oninput="fxCalc('f')"></div>
+      <div class="row"><input id="xt" list="cl" placeholder="To currency (e.g. USD)" style="text-transform:uppercase" oninput="fxLbl()">
         <datalist id="cl">${['USD', 'EUR', 'GBP', 'AED', 'THB', 'SGD', 'IDR', 'JPY', 'CHF', 'AUD'].map(c => `<option>${c}</option>`).join('')}</datalist>
-        <input id="xta" type="number" inputmode="decimal" placeholder="Net amount received" oninput="fxPrev()"></div>
+        </div>
+      <div class="row"><input id="xr" type="number" inputmode="decimal" placeholder="Exchange rate" oninput="fxCalc('r')"></div>
+      <div id="xrl" class="mu" style="margin-bottom:8px"></div>
+      <div class="row"><input id="xta" type="number" inputmode="decimal" placeholder="Net amount received (auto)" oninput="fxCalc('t')"></div>
       <div class="row"><input id="xc" type="number" inputmode="decimal" placeholder="Charges / commission (in ${esc(B)})"></div>
       <div class="mu">Charges shared by:</div><div class="chk">${members('xs', true)}</div>
       <div id="fxp" class="mu"></div><button class="p" style="width:100%" onclick="addFx()">Save exchange</button>`);
@@ -291,6 +294,7 @@ function render(force) {
   app.innerHTML = `<div class="hd"><button class="g" onclick="back()">‹</button><h1>${esc(trip.name)}</h1><i></i></div>${body}
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
   if (tab === 'exp') updRem();
+  if (tab === 'fx') fxLbl();
 }
 
 /* ---------- expenses ---------- */
@@ -322,9 +326,21 @@ async function addExp() {
 async function delDoc(col, id) { if (confirm('Delete this entry?')) await sub(col).doc(id).delete(); }
 
 /* ---------- exchanges ---------- */
+// Rate means: 1 [to currency] = rate [from currency]  (e.g. 1 USD = 83.50 ₹)
+function fxLbl() {
+  const f = $('#xf').value, t = ($('#xt').value || '?').toUpperCase();
+  $('#xrl').textContent = `Rate: 1 ${t} = ? ${f}. Enter amount + rate and the net received is calculated; edit the net received to include bank charges and the rate updates to the effective rate.`;
+}
+function fxCalc(src) {
+  const f = $('#xfa'), r = $('#xr'), t = $('#xta'), F = parseFloat(f.value), R = parseFloat(r.value), T = parseFloat(t.value);
+  if (src === 't') { if (F > 0 && T > 0) r.value = +(F / T).toFixed(4); }       // net edited -> effective rate
+  else if (F > 0 && R > 0) t.value = +(F / R).toFixed(2);                        // amount or rate edited -> net received
+  else if (src === 'r' && T > 0 && R > 0) f.value = +(T * R).toFixed(2);         // only net known -> amount given
+  fxPrev();
+}
 function fxPrev() {
-  const f = parseFloat($('#xfa').value), t = parseFloat($('#xta').value);
-  $('#fxp').textContent = f > 0 && t > 0 ? `Effective rate: ${(f / t).toFixed(4)} ${$('#xf').value} per ${($('#xt').value || 'unit').toUpperCase()}` : '';
+  const F = parseFloat($('#xfa').value), T = parseFloat($('#xta').value);
+  $('#fxp').textContent = F > 0 && T > 0 ? `You give ${n2(F)} ${$('#xf').value} and receive ${n2(T)} ${($('#xt').value || '').toUpperCase()} · effective rate ${(F / T).toFixed(4)}` : '';
 }
 async function addFx() {
   const from = $('#xf').value, to = $('#xt').value.trim().toUpperCase(), fromAmt = parseFloat($('#xfa').value), toAmt = parseFloat($('#xta').value);
