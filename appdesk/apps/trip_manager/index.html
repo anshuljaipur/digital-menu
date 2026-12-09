@@ -56,6 +56,10 @@ button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .chk input{width:auto;padding:0}.chk input.sv{width:84px;padding:4px 8px}
 .sf[data-m=eq] .sv{display:none}.sf:not([data-m=eq]) .sc{display:none}
 .c{text-align:center;padding:60px 14px;margin-top:20vh}
+.qk{display:flex;gap:6px;overflow-x:auto;margin:0 -14px 10px;padding:0 14px}
+.q{white-space:nowrap;border-radius:20px;padding:7px 12px;font-size:14px;flex:0 0 auto}
+.q.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+@media(prefers-color-scheme:dark){.q.on{color:#06201d}}
 </style>
 </head>
 <body>
@@ -234,21 +238,28 @@ function render(force) {
   const B = base();
   let body = '';
   if (tab === 'exp') {
-    const total = exps.reduce((s, e) => s + e.amount * erate(e), 0);
-    body = `<div class="hero"><div class="mu">Total spent</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>
-    <div class="card">${exps.length ? exps.map(e => {
+    const rows = exps.concat(feeRows()).sort((x, y) => y.date.localeCompare(x.date) || (y.ts || 0) - (x.ts || 0));
+    const total = rows.reduce((t, e) => t + e.amount * erate(e), 0);
+    body = `<div class="hero"><div class="mu">Total spent (incl. exchange charges)</div><div class="big">${fmt(total)}</div><div class="mu">${rows.length} entries · ${trip.members.length} people</div></div>
+    <div class="card">${rows.length ? rows.map(e => {
       const r = erate(e), names = Object.keys(e.split).join(', ');
-      return `<div class="item"><div class="av">${esc((who(e.paidBy) || '?')[0].toUpperCase())}</div><div class="grow"><b>${esc(e.desc)}</b>
-      <div class="mu">${esc(who(e.paidBy))} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)}${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}` : ''}</div></div>
-      <div style="text-align:right"><b>${fmt(e.amount * r)}</b><br><button class="g" style="padding:0" onclick="delDoc('expenses','${e.id}')">delete</button></div></div>`;
+      const av = e.virtual ? '🏦' : (e.cat || esc((who(e.paidBy) || '?')[0].toUpperCase()));
+      const pm = e.virtual ? 'Exchange charge' : (e.method === 'card' ? '💳 ' : '') + esc(who(e.paidBy));
+      return `<div class="item"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
+      <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}` : ''}</div></div>
+      <div style="text-align:right"><b>${fmt(e.amount * r)}</b><br>${e.virtual ? '' : `<button class="g" style="padding:0" onclick="delDoc('expenses','${e.id}')">delete</button>`}</div></div>`;
     }).join('') : '<p class="mu">Nothing yet. Tap + to add the first expense.</p>'}</div>`
     + sheetHtml('New expense', `
+      <div class="qk">${QUICK.map(([i, n]) => `<button class="q" onclick="qk('${i}','${n}',this)">${i} ${n}</button>`).join('')}</div>
       <div class="row"><input id="ed" placeholder="What was it for?"></div>
-      <div class="row"><input id="ea" type="number" inputmode="decimal" placeholder="Amount" oninput="updRem()">
-        <select id="ec">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
-      <div class="row"><input id="er" type="number" inputmode="decimal" placeholder="Rate override (optional)"></div>
-      <div class="row"><select id="ep"><option value="${CASH}">Paid from trip cash</option>${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} paid</option>`).join('')}</select>
-        <input id="edt" type="date" value="${today()}"></div>
+      <div class="row"><input id="ea" type="number" inputmode="decimal" placeholder="Amount" oninput="exCalc('a')">
+        <select id="ec" onchange="exCur();exCalc('a')">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
+      <div id="fxr"><div class="row"><input id="er" type="number" inputmode="decimal" placeholder="Rate: 1 unit = ? ${esc(B)}" oninput="exCalc('r')">
+        <input id="en" type="number" inputmode="decimal" placeholder="Net paid in ${esc(B)}" oninput="exCalc('n')"></div>
+        <div class="mu" style="margin-bottom:8px">Card payment: enter the rate or the net amount charged to your card (incl. conversion charges). Left blank, the rate comes from your exchange store.</div></div>
+      <div class="row"><select id="em" onchange="exMethod()"><option value="pool">Trip cash</option><option value="cash">Own cash</option><option value="card">💳 Card</option></select>
+        <select id="ep">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} paid</option>`).join('')}</select></div>
+      <div class="row"><input id="edt" type="date" value="${today()}"></div>
       <div class="sf" id="sf" data-m="eq"><select id="sm" onchange="$('#sf').dataset.m=this.value;updRem()">
         <option value="eq">Split equally</option><option value="ex">Exact amounts</option><option value="pc">Percentages</option><option value="sh">Shares</option></select>
         <div class="chk">${trip.members.map((m, i) => `<label class="sr" data-i="${i}"><input type="checkbox" class="sc" checked onchange="updRem()">${esc(m)}<input class="sv" type="number" inputmode="decimal" placeholder="0" oninput="updRem()"></label>`).join('')}</div>
@@ -293,7 +304,7 @@ function render(force) {
   }
   app.innerHTML = `<div class="hd"><button class="g" onclick="back()">‹</button><h1>${esc(trip.name)}</h1><i></i></div>${body}
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
-  if (tab === 'exp') updRem();
+  if (tab === 'exp') { updRem(); exCur(); exMethod(); }
   if (tab === 'fx') fxLbl();
 }
 
@@ -314,14 +325,36 @@ function updRem() {
   el.innerHTML = mode === 'ex' ? `Left to assign: <b class="${Math.abs(rem) < 0.01 ? 'pos' : 'neg'}">${n2(rem)}</b>`
     : mode === 'pc' ? `Left to assign: <b class="${Math.abs(rem) < 0.01 ? 'pos' : 'neg'}">${n2(rem)}%</b>` : '';
 }
+let qcat = '';
+const QUICK = [['🍽️', 'Food'], ['🚕', 'Transport'], ['🏨', 'Stay'], ['🎟️', 'Tickets'], ['🛍️', 'Shopping'], ['⛽', 'Fuel'], ['☕', 'Snacks'], ['💆', 'Tips'], ['📦', 'Other']];
+function qk(i, n, el) {   // quick header: fills the description, remembers the icon, jumps to amount
+  const d = $('#ed'); if (!d.value || QUICK.some(q => q[1] === d.value)) d.value = n;
+  qcat = i; document.querySelectorAll('.q').forEach(b => b.classList.toggle('on', b === el)); $('#ea').focus();
+}
+function exCur() { const f = $('#fxr'); if (f) f.style.display = $('#ec').value === base() ? 'none' : ''; }
+function exMethod() { const m = $('#em'); if (m) $('#ep').style.display = m.value === 'pool' ? 'none' : ''; }
+function exCalc(src) {   // amount x rate = net paid, in either direction
+  const a = $('#ea'), r = $('#er'), n = $('#en'), A = parseFloat(a.value), R = parseFloat(r.value), N = parseFloat(n.value);
+  if (src === 'n') { if (A > 0 && N > 0) r.value = +(N / A).toFixed(4); }
+  else if (A > 0 && R > 0) n.value = +(A * R).toFixed(2);
+  else if (src === 'r' && N > 0 && R > 0) a.value = +(N / R).toFixed(2);
+  updRem();
+}
+function feeRows() {   // exchange charges shown (and totalled) as shared expenses
+  return exch.filter(x => x.fee > 0).map(x => {
+    const ms = x.feeSplit && x.feeSplit.length ? x.feeSplit : trip.members, m = {}; ms.forEach(n => m[n] = x.fee / ms.length);
+    return { id: x.id, virtual: true, desc: `Exchange charges ${x.from} → ${x.to}`, amount: x.fee, cur: base(), paidBy: x.paidBy, split: m, date: x.date, ts: x.ts };
+  });
+}
 async function addExp() {
-  const desc = $('#ed').value.trim(), amount = parseFloat($('#ea').value), { map, rem, mode } = splitCalc();
+  const desc = $('#ed').value.trim(), amount = parseFloat($('#ea').value), { map, rem, mode } = splitCalc(), cur = $('#ec').value, method = $('#em').value;
   if (!desc || !(amount > 0) || !Object.keys(map).length) return alert('Enter a description, amount and who shares it.');
   if ((mode === 'ex' || mode === 'pc') && Math.abs(rem) >= 0.01) return alert('The split does not add up yet.');
-  const rate = parseFloat($('#er').value);
-  await sub('expenses').add({ desc, amount, cur: $('#ec').value, paidBy: $('#ep').value, split: map, date: $('#edt').value || today(),
-    ...(rate > 0 ? { rate } : {}), by: user.uid, ts: Date.now() });
-  sheet = false; render(true);
+  const rate = cur !== base() ? parseFloat($('#er').value) : 0;
+  if (method === 'card' && cur !== base() && !(rate > 0)) return alert('For a card payment, enter the rate or the net amount charged to your card.');
+  await sub('expenses').add({ desc, amount, cur, method, paidBy: method === 'pool' ? CASH : $('#ep').value, split: map, date: $('#edt').value || today(),
+    ...(rate > 0 ? { rate } : {}), ...(qcat ? { cat: qcat } : {}), by: user.uid, ts: Date.now() });
+  qcat = ''; sheet = false; render(true);
 }
 async function delDoc(col, id) { if (confirm('Delete this entry?')) await sub(col).doc(id).delete(); }
 
