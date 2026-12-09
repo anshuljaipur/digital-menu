@@ -117,11 +117,12 @@ auth.onAuthStateChanged(u => {
 
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 function signIn() {
+  // Popup keeps the login inside this app. (A full-page redirect loses the session on iPhone home-screen apps.)
   const p = new firebase.auth.GoogleAuthProvider();
-  // Installed full-screen app: a popup can't open the keyboard on some phones, so use a full-page redirect.
-  // Inside an AppDesk frame Google refuses to load, so a popup is the only choice there.
-  if (standalone && !inFrame) return auth.signInWithRedirect(p);
-  auth.signInWithPopup(p).catch(() => auth.signInWithRedirect(p));
+  auth.signInWithPopup(p).catch(e => {
+    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') auth.signInWithRedirect(p);
+    else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') alert(e.message);
+  });
 }
 auth.getRedirectResult().catch(e => alert(e.message));
 function emailIn(create) {
