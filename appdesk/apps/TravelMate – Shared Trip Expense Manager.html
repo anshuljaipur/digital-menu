@@ -1,0 +1,2789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TravelMate – Shared Trip Expense Manager</title>
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="description" content="Track, split, exchange, and settle shared travel expenses with friends in real time." />
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' },
+            emerald: { 50: '#ecfdf5', 100: '#d1fae5', 500: '#10b981', 600: '#059669', 700: '#047857' }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js & Lucide Icons via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f8fafc; color: #0f172a; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      main { margin: 0 !important; padding: 0 !important; }
+    }
+    .modal-backdrop { background-color: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px); }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row bg-slate-50 text-slate-900">
+
+  <!-- ==================== DESKTOP SIDEBAR ==================== -->
+  <aside class="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 z-30">
+    <div class="flex items-center gap-3 px-5 h-16 border-b border-slate-200">
+      <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-sm">
+        <i data-lucide="plane" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <div class="font-bold text-slate-900 leading-tight">TravelMate</div>
+        <div class="text-[11px] text-slate-500 font-medium">Shared Trip Expenses</div>
+      </div>
+    </div>
+
+    <!-- Trip Selector in Sidebar -->
+    <div class="p-3 border-b border-slate-100">
+      <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">Active Trip</label>
+      <div class="mt-1 flex items-center gap-1.5">
+        <select id="desktopTripSelect" class="w-full text-sm font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+        <button onclick="openModal('tripModal')" title="Create or Join Trip" class="p-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Links -->
+    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" id="desktopNav">
+      <button data-view="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+      </button>
+      <button data-view="expenses" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="receipt" class="w-4 h-4"></i> Expenses
+      </button>
+      <button data-view="exchange" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="arrow-left-right" class="w-4 h-4"></i> Money Exchange
+      </button>
+      <button data-view="transfers" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="send" class="w-4 h-4"></i> Money Transfers
+      </button>
+      <button data-view="settlements" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="scale" class="w-4 h-4"></i> Settlements & Cards
+      </button>
+      <button data-view="reports" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="file-bar-chart" class="w-4 h-4"></i> Reports & Tests
+      </button>
+      <button data-view="settings" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="settings" class="w-4 h-4"></i> Trip Settings
+      </button>
+    </nav>
+
+    <!-- Primary Add Expense CTA -->
+    <div class="p-4 border-t border-slate-200">
+      <button onclick="openExpenseModal()" class="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i> Add Expense
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN CONTENT WRAPPER ==================== -->
+  <div class="flex-1 flex flex-col lg:pl-64 min-h-screen pb-20 lg:pb-6">
+
+    <!-- Top Header -->
+    <header class="no-print sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 lg:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="lg:hidden w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="plane" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 id="headerTripName" class="font-bold text-slate-900 text-sm sm:text-base truncate">Vietnam Trip January 2027</h1>
+            <span id="headerTripStatus" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
+          </div>
+          <p id="headerTripMeta" class="text-[11px] text-slate-500 truncate">Hanoi & Da Nang • 9 days • Base: INR (₹)</p>
+        </div>
+      </div>
+
+      <!-- Right Header Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Online / Offline Queue Indicator -->
+        <button id="syncStatusBtn" onclick="manualSyncOfflineQueue()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700" title="Connection & Sync Status">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="syncText" class="hidden sm:inline">Synced</span>
+        </button>
+
+        <!-- Demo Account Switcher -->
+        <div class="relative flex items-center">
+          <select id="demoUserSelect" onchange="switchActiveUser(this.value)" title="Switch Active Friend (Demo Mode)" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </select>
+        </div>
+
+        <!-- Notifications Bell -->
+        <button onclick="openModal('notificationsModal')" class="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition" title="Activity & Notifications">
+          <i data-lucide="bell" class="w-5 h-5"></i>
+          <span id="notifBadge" class="hidden absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+        </button>
+
+        <!-- Auth Button -->
+        <button onclick="openModal('authModal')" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-blue-600"></i>
+          <span id="authStatusLabel">Demo Cloud</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Trip Bar -->
+    <div class="no-print lg:hidden bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between gap-2">
+      <select id="mobileTripSelect" class="flex-1 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5"></select>
+      <button onclick="openModal('tripModal')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-600 text-xs font-semibold flex items-center gap-1">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Trip
+      </button>
+    </div>
+
+    <!-- Main Dynamic View Container -->
+    <main id="mainContent" class="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto space-y-6">
+      <!-- Views rendered dynamically by JS -->
+    </main>
+  </div>
+
+  <!-- ==================== MOBILE FLOATING ADD EXPENSE BUTTON ==================== -->
+  <button onclick="openExpenseModal()" aria-label="Add Expense" class="no-print lg:hidden fixed right-4 bottom-20 z-30 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center active:scale-95 transition">
+    <i data-lucide="plus" class="w-7 h-7"></i>
+  </button>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
+  <nav class="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 flex items-center justify-around h-16 px-1">
+    <button data-view="dashboard" class="mobile-nav-btn flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium">
+      <i data-lucide="layout-dashboard" class="w-5 h-5 mb-0.5"></i> Dashboard
+    </button>
+    <button data-view="expenses" class="mobile-nav-btn flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium">
+      <i data-lucide="receipt" class="w-5 h-5 mb-0.5"></i> Expenses
+    </button>
+    <button data-view="exchange" class="mobile-nav-btn flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium">
+      <i data-lucide="arrow-left-right" class="w-5 h-5 mb-0.5"></i> Exchange
+    </button>
+    <button data-view="settlements" class="mobile-nav-btn flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium">
+      <i data-lucide="scale" class="w-5 h-5 mb-0.5"></i> Settle
+    </button>
+    <button data-view="reports" class="mobile-nav-btn flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium">
+      <i data-lucide="menu" class="w-5 h-5 mb-0.5"></i> More
+    </button>
+  </nav>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toastContainer" class="no-print fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Add / Edit Expense Modal -->
+  <div id="expenseModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h2 id="expenseModalTitle" class="text-lg font-bold text-slate-900">Add New Expense</h2>
+          <p class="text-xs text-slate-500">All amounts calculated to exact 2-decimal paise accuracy</p>
+        </div>
+        <button onclick="closeModal('expenseModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="expenseForm" onsubmit="handleExpenseSubmit(event)" class="p-5 overflow-y-auto space-y-4">
+        <input type="hidden" id="expId" />
+        <input type="hidden" id="expSubmissionToken" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Expense Title *</label>
+            <input type="text" id="expTitle" required placeholder="e.g., Hanoi Street Food Dinner" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Amount *</label>
+            <input type="number" step="0.01" min="0.01" id="expAmount" required oninput="updateExpenseInrPreview()" placeholder="0.00" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold tabular-nums focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Currency *</label>
+            <select id="expCurrency" onchange="onExpenseCurrencyChange()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <option value="INR">INR (₹) - Indian Rupee</option>
+              <option value="VND">VND (₫) - Vietnamese Dong</option>
+              <option value="USD">USD ($) - US Dollar</option>
+              <option value="EUR">EUR (€) - Euro</option>
+              <option value="THB">THB (฿) - Thai Baht</option>
+              <option value="SGD">SGD (S$) - Singapore Dollar</option>
+              <option value="GBP">GBP (£) - British Pound</option>
+              <option value="AED">AED - UAE Dirham</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- FX Conversion Box (shown when currency != INR) -->
+        <div id="expFxBox" class="hidden p-3 rounded-xl bg-blue-50 border border-blue-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-blue-800 mb-1">Exchange Rate (1 unit = ₹ INR)</label>
+            <input type="number" step="0.000001" min="0.000001" id="expFxRate" oninput="updateExpenseInrPreview()" class="w-full rounded-lg border border-blue-300 bg-white px-2.5 py-1.5 text-sm tabular-nums" />
+          </div>
+          <div class="flex flex-col justify-center">
+            <span class="text-xs font-semibold text-blue-800">Computed INR Equivalent</span>
+            <span id="expInrPreview" class="text-lg font-extrabold text-blue-700 tabular-nums">₹0.00</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Date & Time *</label>
+            <input type="datetime-local" id="expDate" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
+            <select id="expCategory" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Paid By (Payer) *</label>
+            <select id="expPaidBy" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
+            <p class="text-[11px] text-slate-400 mt-0.5">Added By is tracked separately as <span id="expAddedByLabel" class="font-semibold text-slate-600"></span></p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Instrument *</label>
+            <select id="expInstrument" onchange="onInstrumentChange()" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <option value="UPI">UPI</option>
+              <option value="Cash – INR">Cash – INR</option>
+              <option value="Cash – Foreign Currency">Cash – Foreign Currency</option>
+              <option value="Credit Card">Credit Card</option>
+              <option value="Debit Card">Debit Card</option>
+              <option value="Forex Card">Forex Card</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Conditional Foreign Cash Wallet Selector -->
+        <div id="expWalletBox" class="hidden p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+          <div class="flex items-center gap-2 text-emerald-800 font-semibold text-xs">
+            <i data-lucide="wallet" class="w-4 h-4"></i> Select Shared Foreign Cash Wallet (Prevents Double Counting)
+          </div>
+          <select id="expWalletId" onchange="onWalletSelectChange()" class="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm"></select>
+          <p id="expWalletHint" class="text-[11px] text-emerald-700"></p>
+        </div>
+
+        <!-- Conditional Card Details -->
+        <div id="expCardBox" class="hidden p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="credit-card" class="w-4 h-4 text-blue-600"></i> Card Payment Metadata</span>
+            <span class="text-[10px] font-semibold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">Never enter full card # or CVV</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Card Owner</label>
+              <select id="cardOwner" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Last 4 Digits ONLY</label>
+              <input type="text" id="cardLast4" maxlength="4" pattern="[0-9]{4}" placeholder="e.g., 4821" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Bank / Card Name</label>
+              <input type="text" id="cardBank" placeholder="e.g., HDFC Regalia / Niyo Forex" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Transaction Reference</label>
+              <input type="text" id="cardTxRef" placeholder="Optional Auth / Ref ID" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">INR Actually Debited (Optional)</label>
+              <input type="number" step="0.01" id="cardInrDebited" oninput="syncCardInrDebited()" placeholder="Overrides FX rate" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Forex Markup / Fee (₹)</label>
+              <input type="number" step="0.01" id="cardFxFee" placeholder="0.00" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 7-Mode Splitting Engine -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <label class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><i data-lucide="split" class="w-4 h-4 text-blue-600"></i> Split Method</label>
+            <select id="expSplitType" onchange="renderSplitInputs()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold">
+              <option value="equal">1. Equally among selected friends</option>
+              <option value="unequal">2. Unequal exact amounts (₹)</option>
+              <option value="percentage">3. Percentage based (%)</option>
+              <option value="shares">4. Exact shares (e.g., 2, 1, 1)</option>
+              <option value="custom">5. Custom individual contribution (₹)</option>
+              <option value="single">6. Paid entirely for one person (100%)</option>
+              <option value="exclude">7. Exclude selected participants</option>
+            </select>
+          </div>
+          <div id="splitInputsContainer" class="space-y-2"></div>
+          <div id="splitValidationMsg" class="text-xs font-semibold"></div>
+        </div>
+
+        <!-- Optional Details -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Merchant / Vendor</label>
+            <input type="text" id="expMerchant" placeholder="e.g., Grab, VietJet" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Invoice Number</label>
+            <input type="text" id="expInvoiceNo" placeholder="Optional #" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Location</label>
+            <input type="text" id="expLocation" placeholder="e.g., Old Quarter, Hanoi" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Notes / Description</label>
+          <textarea id="expNotes" rows="2" placeholder="Any extra details..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+        </div>
+
+        <!-- Invoice / Bill Upload -->
+        <div class="p-3 rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5"><i data-lucide="camera" class="w-4 h-4 text-blue-600"></i> Invoices / Receipts (JPG, PNG, WEBP, PDF)</span>
+            <div class="flex gap-2">
+              <label class="cursor-pointer px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100">
+                Camera <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleExpenseFileSelect(event)" />
+              </label>
+              <label class="cursor-pointer px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">
+                Gallery / PDF <input type="file" accept="image/*,application/pdf" multiple class="hidden" onchange="handleExpenseFileSelect(event)" />
+              </label>
+            </div>
+          </div>
+          <div id="expAttachmentsPreview" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('expenseModal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" id="expSubmitBtn" class="px-5 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">Save Expense</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. Expense Detail Modal -->
+  <div id="expenseDetailModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h2 class="text-base font-bold text-slate-900">Expense Details</h2>
+        <button onclick="closeModal('expenseDetailModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="expenseDetailBody" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- 3. Currency Exchange Modal -->
+  <div id="exchangeModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Record Currency Exchange</h2>
+          <p class="text-[11px] text-slate-500">Creates a Foreign Cash Wallet — NOT counted as a trip expense</p>
+        </div>
+        <button onclick="closeModal('exchangeModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="exchangeForm" onsubmit="handleExchangeSubmit(event)" class="p-5 overflow-y-auto space-y-3.5">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Person Exchanging *</label>
+            <select id="exPerson" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Cash Holder *</label>
+            <select id="exHolder" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Original Amount (INR) *</label>
+            <input type="number" step="0.01" min="1" id="exOrigAmount" required oninput="updateExchangeRatePreview()" placeholder="10000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Commission / Fee (INR)</label>
+            <input type="number" step="0.01" min="0" id="exCommission" value="0" oninput="updateExchangeRatePreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Foreign Currency *</label>
+            <select id="exForeignCurr" onchange="updateExchangeRatePreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="VND">VND (₫)</option>
+              <option value="USD">USD ($)</option>
+              <option value="THB">THB (฿)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="SGD">SGD (S$)</option>
+              <option value="AED">AED</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Foreign Amount Received *</label>
+            <input type="number" step="0.01" min="1" id="exForeignAmount" required oninput="updateExchangeRatePreview()" placeholder="3000000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold tabular-nums" />
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs">
+          <span class="font-semibold text-emerald-800">Effective Exchange Rate:</span>
+          <span id="exRatePreview" class="font-bold text-emerald-700 tabular-nums">—</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Date *</label>
+            <input type="date" id="exDate" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Exchange Location</label>
+            <input type="text" id="exLocation" placeholder="e.g., Noi Bai Airport" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <label class="block text-xs font-bold text-slate-700">Cash Ownership Allocation (Who funded this cash?)</label>
+          <p class="text-[11px] text-slate-500">Defaults to 100% owned by the person exchanging, or split among friends who contributed INR.</p>
+          <div id="exOwnershipInputs" class="space-y-1.5"></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('exchangeModal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Save Exchange</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4. Money Transfer / Settlement Modal -->
+  <div id="transferModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h2 id="transferModalTitle" class="text-base font-bold text-slate-900">Record Money Transfer</h2>
+          <p class="text-[11px] text-slate-500">Reduces outstanding balances without counting as an expense</p>
+        </div>
+        <button onclick="closeModal('transferModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="transferForm" onsubmit="handleTransferSubmit(event)" class="p-5 space-y-3.5">
+        <input type="hidden" id="trIsSettlement" value="false" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Sender (From) *</label>
+            <select id="trSender" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Receiver (To) *</label>
+            <select id="trReceiver" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Amount (INR ₹) *</label>
+            <input type="number" step="0.01" min="0.01" id="trAmount" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Method *</label>
+            <select id="trMethod" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="UPI">UPI</option>
+              <option value="Cash">Cash</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="PayPal / Wise">PayPal / Wise</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Date & Time *</label>
+            <input type="datetime-local" id="trDate" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Transaction Ref</label>
+            <input type="text" id="trRef" placeholder="UPI UTR / Ref" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+          <input type="text" id="trNotes" placeholder="e.g., Partial settlement for hotels" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('transferModal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white">Record Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. Create / Join Trip Modal -->
+  <div id="tripModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h2 class="text-base font-bold text-slate-900">Create or Join a Trip</h2>
+        <button onclick="closeModal('tripModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-5 max-h-[85vh] overflow-y-auto">
+        <!-- Join by Code -->
+        <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+          <label class="block text-xs font-bold text-blue-900">Have a Trip Invite Code?</label>
+          <div class="flex gap-2">
+            <input type="text" id="joinTripCodeInput" placeholder="e.g., VN2027" class="flex-1 rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm uppercase font-bold" />
+            <button onclick="handleJoinTrip()" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Join Trip</button>
+          </div>
+        </div>
+
+        <!-- Create New Trip -->
+        <form onsubmit="handleCreateTrip(event)" class="space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Or Create a New Trip</div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Trip Name *</label>
+            <input type="text" id="newTripName" required placeholder="e.g., Goa Beach Weekend 2027" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Destination *</label>
+              <input type="text" id="newTripDest" required placeholder="e.g., North Goa" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Base Currency</label>
+              <select id="newTripCurrency" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="VND">VND (₫)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Start Date *</label>
+              <input type="date" id="newTripStart" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">End Date *</label>
+              <input type="date" id="newTripEnd" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+            <input type="text" id="newTripDesc" placeholder="Short trip notes..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('tripModal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white">Create Trip</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Notifications & Activity Drawer Modal -->
+  <div id="notificationsModal" class="hidden fixed inset-0 z-50 modal-backdrop flex justify-end">
+    <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h2 class="text-base font-bold text-slate-900">Activity Log & Notifications</h2>
+        <button onclick="closeModal('notificationsModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="notificationsList" class="flex-1 overflow-y-auto p-4 space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- 7. Auth & Cloud Sync Modal -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h2 class="text-base font-bold text-slate-900">Account & Cloud Sync</h2>
+        <button onclick="closeModal('authModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div id="authInfoBanner" class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900"></div>
+        <button onclick="handleGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold flex items-center justify-center gap-2 transition">
+          <i data-lucide="globe" class="w-4 h-4 text-blue-600"></i> Continue with Google
+        </button>
+        <div class="relative text-center">
+          <span class="bg-white px-2 text-xs text-slate-400">or Email / Password</span>
+        </div>
+        <form onsubmit="handleEmailAuth(event)" class="space-y-2.5">
+          <input type="email" id="authEmail" required placeholder="Email address" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input type="password" id="authPassword" required placeholder="Password (min 6 chars)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Sign In / Register</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. Custom Confirmation Dialog (Replaces browser confirm()) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 id="confirmTitle" class="font-bold text-slate-900 text-base">Confirm Action</h3>
+          <p id="confirmMessage" class="text-xs text-slate-600 mt-1"></p>
+        </div>
+      </div>
+      <div id="confirmReasonWrap" class="hidden">
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Reason / Audit Note *</label>
+        <input type="text" id="confirmReasonInput" placeholder="Enter reason for audit log..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="resolveConfirm(false)" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button onclick="resolveConfirm(true)" id="confirmOkBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. Image Lightbox Modal -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-[70] bg-slate-950/90 flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-4xl flex items-center justify-between text-white mb-3">
+      <span id="lightboxTitle" class="text-sm font-semibold truncate">Invoice Preview</span>
+      <div class="flex items-center gap-2">
+        <a id="lightboxDownload" download="invoice" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="download" class="w-4 h-4"></i> Download
+        </a>
+        <button onclick="closeModal('lightboxModal')" class="p-2 rounded-lg bg-white/10 hover:bg-white/20"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+    </div>
+    <img id="lightboxImg" src="" alt="Invoice" class="max-h-[80vh] max-w-full rounded-xl object-contain shadow-2xl" />
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CONSTANTS, CURRENCIES & DEFAULT CATEGORIES
+    // =========================================================================
+    const DEFAULT_CATEGORIES = [
+      'Flights', 'Hotels', 'Food & Restaurants', 'Drinks & Nightlife',
+      'Local Transport', 'Taxi / Grab', 'Shopping', 'Sightseeing',
+      'Adventure Activities', 'Visa & Travel Insurance', 'ATM Withdrawal',
+      'Currency Exchange', 'Miscellaneous'
+    ];
+
+    const DEFAULT_FX_TO_INR = {
+      INR: 1,
+      VND: 0.00333333, // 300 VND = ₹1 (₹10,000 = 3,000,000 VND)
+      USD: 84.50,
+      EUR: 91.20,
+      THB: 2.48,
+      SGD: 63.10,
+      GBP: 107.40,
+      AED: 23.00
+    };
+
+    const CURRENCY_SYMBOLS = {
+      INR: '₹', VND: '₫', USD: '$', EUR: '€', THB: '฿', SGD: 'S$', GBP: '£', AED: 'AED '
+    };
+
+    // =========================================================================
+    // 2. EXACT 2-DECIMAL (INTEGER PAISE) MATH & SPLITTING ENGINE
+    // =========================================================================
+    function toPaise(amount) {
+      return Math.round((Number(amount) || 0) * 100);
+    }
+
+    function fromPaise(paise) {
+      return (Math.round(paise) / 100);
+    }
+
+    function formatINR(paise) {
+      const val = fromPaise(paise);
+      const sign = val < 0 ? '-' : '';
+      return sign + '₹' + Math.abs(val).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatCurr(amount, currency) {
+      const sym = CURRENCY_SYMBOLS[currency] || (currency + ' ');
+      const decimals = currency === 'VND' ? 0 : 2;
+      return sym + Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    /**
+     * Exact 7-Mode Splitting Engine.
+     * Guarantees sum of allocated paise === totalPaise with deterministic remainder distribution.
+     */
+    function calculateSplits(totalPaise, splitType, memberIds, inputs = {}) {
+      const splits = {};
+      memberIds.forEach(id => splits[id] = 0);
+      if (totalPaise <= 0 || memberIds.length === 0) return { valid: false, error: 'Invalid amount or participants', splits };
+
+      if (splitType === 'equal' || splitType === 'exclude') {
+        const selected = memberIds.filter(id => splitType === 'equal' ? inputs[id] !== false : inputs[id] !== true);
+        if (selected.length === 0) return { valid: false, error: 'Select at least one participant.', splits };
+        const base = Math.floor(totalPaise / selected.length);
+        let rem = totalPaise - (base * selected.length);
+        selected.forEach(id => {
+          splits[id] = base + (rem > 0 ? 1 : 0);
+          if (rem > 0) rem--;
+        });
+        return { valid: true, splits };
+      }
+
+      if (splitType === 'single') {
+        const target = inputs.singleTarget || memberIds[0];
+        if (!memberIds.includes(target)) return { valid: false, error: 'Select a valid participant.', splits };
+        splits[target] = totalPaise;
+        return { valid: true, splits };
+      }
+
+      if (splitType === 'unequal' || splitType === 'custom') {
+        let sum = 0;
+        memberIds.forEach(id => {
+          const p = toPaise(inputs[id] || 0);
+          splits[id] = p;
+          sum += p;
+        });
+        if (sum !== totalPaise) {
+          const diff = totalPaise - sum;
+          return { valid: false, error: `Allocated ${formatINR(sum)} vs Total ${formatINR(totalPaise)} (Diff: ${formatINR(diff)})`, splits };
+        }
+        return { valid: true, splits };
+      }
+
+      if (splitType === 'percentage') {
+        let pctSum = 0;
+        memberIds.forEach(id => pctSum += Number(inputs[id] || 0));
+        if (Math.abs(pctSum - 100) > 0.01) {
+          return { valid: false, error: `Percentages must total 100% (Currently ${pctSum.toFixed(2)}%)`, splits };
+        }
+        let allocated = 0;
+        const active = memberIds.filter(id => Number(inputs[id] || 0) > 0);
+        active.forEach((id, idx) => {
+          if (idx === active.length - 1) {
+            splits[id] = totalPaise - allocated;
+          } else {
+            const p = Math.round(totalPaise * (Number(inputs[id]) / 100));
+            splits[id] = p;
+            allocated += p;
+          }
+        });
+        return { valid: true, splits };
+      }
+
+      if (splitType === 'shares') {
+        let totalShares = 0;
+        memberIds.forEach(id => totalShares += Math.max(0, Number(inputs[id] || 0)));
+        if (totalShares <= 0) return { valid: false, error: 'Total shares must be greater than 0.', splits };
+        let allocated = 0;
+        const active = memberIds.filter(id => Number(inputs[id] || 0) > 0);
+        active.forEach((id, idx) => {
+          if (idx === active.length - 1) {
+            splits[id] = totalPaise - allocated;
+          } else {
+            const p = Math.floor(totalPaise * (Number(inputs[id]) / totalShares));
+            splits[id] = p;
+            allocated += p;
+          }
+        });
+        return { valid: true, splits };
+      }
+
+      return { valid: false, error: 'Unsupported split type', splits };
+    }
+
+    // =========================================================================
+    // 3. CORE FINANCIAL & SETTLEMENT ENGINE (NEVER STALE, ZERO DOUBLE COUNTING)
+    // =========================================================================
+    function computeTripFinancials(trip) {
+      const members = trip.members || [];
+      const activeExpenses = (trip.expenses || []).filter(e => e.status === 'ACTIVE');
+      const activeTransfers = (trip.transfers || []).filter(t => t.status === 'ACTIVE');
+      const activeSettlements = (trip.settlements || []).filter(s => s.status === 'ACTIVE');
+      const exchanges = (trip.currencyExchanges || []).filter(x => x.status === 'ACTIVE');
+
+      // 1. Compute Cash Wallets from Currency Exchanges
+      const wallets = {};
+      exchanges.forEach(ex => {
+        wallets[ex.id] = {
+          ...ex,
+          remainingForeign: Number(ex.foreignAmount),
+          spentForeign: 0,
+          effectiveInrPerForeign: (Number(ex.originalAmount) + Number(ex.commission || 0)) / Number(ex.foreignAmount)
+        };
+      });
+
+      // 2. Initialize member ledgers
+      const ledger = {};
+      members.forEach(m => {
+        ledger[m.id] = {
+          member: m,
+          paidPaise: 0,
+          sharePaise: 0,
+          transfersOutPaise: 0,
+          transfersInPaise: 0,
+          netBalancePaise: 0
+        };
+      });
+
+      let totalTripExpensesPaise = 0;
+      let totalSettledPaise = 0;
+
+      // 3. Process Active Expenses
+      activeExpenses.forEach(exp => {
+        const expPaise = exp.inrPaise;
+        totalTripExpensesPaise += expPaise;
+
+        // Credit Payer OR Shared Cash Wallet Owners (prevents double counting!)
+        if (exp.instrument === 'Cash – Foreign Currency' && exp.walletId && wallets[exp.walletId]) {
+          const w = wallets[exp.walletId];
+          w.spentForeign += Number(exp.amount);
+          w.remainingForeign = Math.max(0, Number(w.foreignAmount) - w.spentForeign);
+
+          // Credit each wallet owner proportionally to their ownership share
+          const alloc = w.ownershipAllocations || { [w.exchangedBy]: 100 };
+          let allocatedCredit = 0;
+          const ownerIds = Object.keys(alloc).filter(id => alloc[id] > 0 && ledger[id]);
+          ownerIds.forEach((oid, idx) => {
+            const credit = (idx === ownerIds.length - 1)
+              ? (expPaise - allocatedCredit)
+              : Math.round(expPaise * (alloc[oid] / 100));
+            ledger[oid].paidPaise += credit;
+            allocatedCredit += credit;
+          });
+        } else if (ledger[exp.paidBy]) {
+          ledger[exp.paidBy].paidPaise += expPaise;
+        }
+
+        // Debit each participant's share
+        Object.entries(exp.splits || {}).forEach(([uid, shareP]) => {
+          if (ledger[uid]) ledger[uid].sharePaise += Number(shareP || 0);
+        });
+      });
+
+      // 4. Process Active Transfers & Settlements (not counted as trip expenses)
+      [...activeTransfers, ...activeSettlements].forEach(tr => {
+        const p = tr.inrPaise;
+        totalSettledPaise += p;
+        if (ledger[tr.senderId]) ledger[tr.senderId].transfersOutPaise += p;
+        if (ledger[tr.receiverId]) ledger[tr.receiverId].transfersInPaise += p;
+      });
+
+      // 5. Compute Net Balances
+      // Positive = should receive money; Negative = needs to pay money
+      Object.values(ledger).forEach(row => {
+        row.netBalancePaise = row.paidPaise - row.sharePaise + row.transfersOutPaise - row.transfersInPaise;
+      });
+
+      // 6. Greedy Minimum-Transactions Settlement Plan
+      const debtors = [];
+      const creditors = [];
+      Object.values(ledger).forEach(row => {
+        if (row.netBalancePaise < -1) debtors.push({ id: row.member.id, name: row.member.name, amount: -row.netBalancePaise });
+        else if (row.netBalancePaise > 1) creditors.push({ id: row.member.id, name: row.member.name, amount: row.netBalancePaise });
+      });
+
+      debtors.sort((a, b) => b.amount - a.amount);
+      creditors.sort((a, b) => b.amount - a.amount);
+
+      const suggestedSettlements = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amount, creditors[j].amount);
+        if (pay > 0) {
+          suggestedSettlements.push({
+            fromId: debtors[i].id,
+            fromName: debtors[i].name,
+            toId: creditors[j].id,
+            toName: creditors[j].name,
+            amountPaise: pay
+          });
+        }
+        debtors[i].amount -= pay;
+        creditors[j].amount -= pay;
+        if (debtors[i].amount <= 0) i++;
+        if (creditors[j].amount <= 0) j++;
+      }
+
+      const unsettledTotalPaise = suggestedSettlements.reduce((s, x) => s + x.amountPaise, 0);
+
+      return {
+        ledger,
+        wallets,
+        totalTripExpensesPaise,
+        totalSettledPaise,
+        unsettledTotalPaise,
+        suggestedSettlements,
+        activeExpenses,
+        activeTransfers,
+        activeSettlements,
+        exchanges
+      };
+    }
+
+    // =========================================================================
+    // 4. DEMO DATA GENERATOR (VIETNAM TRIP JANUARY 2027)
+    // =========================================================================
+    function createDemoTrip() {
+      const mAarav = { id: 'u_aarav', name: 'Aarav', email: 'aarav@travelmate.app', role: 'ADMIN', initials: 'AA', color: 'bg-blue-600' };
+      const mPriya = { id: 'u_priya', name: 'Priya', email: 'priya@travelmate.app', role: 'MEMBER', initials: 'PR', color: 'bg-emerald-600' };
+      const mRohan = { id: 'u_rohan', name: 'Rohan', email: 'rohan@travelmate.app', role: 'MEMBER', initials: 'RO', color: 'bg-violet-600' };
+
+      return {
+        id: 'trip_vn2027',
+        name: 'Vietnam Trip January 2027',
+        destination: 'Hanoi & Da Nang',
+        startDate: '2027-01-10',
+        endDate: '2027-01-18',
+        baseCurrency: 'INR',
+        description: '9-day friends trip exploring Hanoi Old Quarter, Ha Long Bay & Da Nang beaches.',
+        ownerId: 'u_aarav',
+        inviteCode: 'VN2027',
+        status: 'Active',
+        categories: [...DEFAULT_CATEGORIES],
+        members: [mAarav, mPriya, mRohan],
+        currencyExchanges: [
+          {
+            id: 'ex_1',
+            tripId: 'trip_vn2027',
+            exchangedBy: 'u_aarav',
+            cashHolder: 'u_aarav',
+            originalCurrency: 'INR',
+            originalAmount: 10000,
+            commission: 0,
+            foreignCurrency: 'VND',
+            foreignAmount: 3000000,
+            date: '2027-01-10',
+            location: 'Noi Bai International Airport, Hanoi',
+            ownershipAllocations: { u_aarav: 100, u_priya: 0, u_rohan: 0 },
+            status: 'ACTIVE',
+            createdBy: 'u_aarav',
+            createdAt: '2027-01-10T09:15:00'
+          }
+        ],
+        expenses: [
+          {
+            id: 'exp_1',
+            tripId: 'trip_vn2027',
+            title: 'Round-Trip Flights (DEL → HAN)',
+            amount: 36000,
+            currency: 'INR',
+            fxRate: 1,
+            inrPaise: 3600000,
+            date: '2027-01-10T06:30',
+            paidBy: 'u_aarav',
+            addedBy: 'u_aarav',
+            category: 'Flights',
+            instrument: 'Credit Card',
+            cardDetails: { ownerId: 'u_aarav', last4: '4821', bank: 'HDFC Regalia', txRef: 'VJ99201', fxFee: 0 },
+            splitType: 'equal',
+            splits: { u_aarav: 1200000, u_priya: 1200000, u_rohan: 1200000 },
+            merchant: 'VietJet Air',
+            invoiceNo: 'VJ-2027-881',
+            location: 'New Delhi',
+            notes: 'Booked together for all 3 friends',
+            attachments: [],
+            status: 'ACTIVE',
+            auditLog: [{ at: '2027-01-10T06:35:00', by: 'Aarav', action: 'Created expense' }]
+          },
+          {
+            id: 'exp_2',
+            tripId: 'trip_vn2027',
+            title: 'Hanoi Boutique Hotel (3 Nights)',
+            amount: 180,
+            currency: 'USD',
+            fxRate: 84.5,
+            inrPaise: 1521000,
+            date: '2027-01-10T14:00',
+            paidBy: 'u_priya',
+            addedBy: 'u_priya',
+            category: 'Hotels',
+            instrument: 'Forex Card',
+            cardDetails: { ownerId: 'u_priya', last4: '9034', bank: 'Niyo Global', txRef: 'AGD7741', fxFee: 0 },
+            splitType: 'equal',
+            splits: { u_aarav: 507000, u_priya: 507000, u_rohan: 507000 },
+            merchant: 'La Siesta Classic',
+            invoiceNo: 'LS-4412',
+            location: 'Old Quarter, Hanoi',
+            notes: 'Includes breakfast',
+            attachments: [],
+            status: 'ACTIVE',
+            auditLog: [{ at: '2027-01-10T14:10:00', by: 'Priya', action: 'Created expense' }]
+          },
+          {
+            id: 'exp_3',
+            tripId: 'trip_vn2027',
+            title: 'Old Quarter Street Food & Pho',
+            amount: 600000,
+            currency: 'VND',
+            fxRate: 0.00333333,
+            inrPaise: 200000,
+            date: '2027-01-11T20:15',
+            paidBy: 'u_aarav',
+            addedBy: 'u_rohan',
+            category: 'Food & Restaurants',
+            instrument: 'Cash – Foreign Currency',
+            walletId: 'ex_1',
+            splitType: 'equal',
+            splits: { u_aarav: 66667, u_priya: 66667, u_rohan: 66666 },
+            merchant: 'Pho Bat Dan',
+            invoiceNo: '',
+            location: 'Hanoi',
+            notes: 'Paid from shared VND cash wallet (Rohan logged it)',
+            attachments: [],
+            status: 'ACTIVE',
+            auditLog: [{ at: '2027-01-11T20:30:00', by: 'Rohan', action: 'Created expense (Paid by Aarav via VND Wallet)' }]
+          },
+          {
+            id: 'exp_4',
+            tripId: 'trip_vn2027',
+            title: 'Ha Long Bay Day Cruise',
+            amount: 9000,
+            currency: 'INR',
+            fxRate: 1,
+            inrPaise: 900000,
+            date: '2027-01-12T08:00',
+            paidBy: 'u_rohan',
+            addedBy: 'u_rohan',
+            category: 'Sightseeing',
+            instrument: 'UPI',
+            splitType: 'equal',
+            splits: { u_aarav: 300000, u_priya: 300000, u_rohan: 300000 },
+            merchant: 'Klook India',
+            invoiceNo: 'KLK-9021',
+            location: 'Ha Long Bay',
+            notes: 'Includes kayaking and lunch',
+            attachments: [],
+            status: 'ACTIVE',
+            auditLog: [{ at: '2027-01-12T08:15:00', by: 'Rohan', action: 'Created expense' }]
+          }
+        ],
+        transfers: [
+          {
+            id: 'tr_1',
+            tripId: 'trip_vn2027',
+            senderId: 'u_rohan',
+            receiverId: 'u_aarav',
+            amount: 5000,
+            currency: 'INR',
+            inrPaise: 500000,
+            method: 'UPI',
+            date: '2027-01-12T21:00',
+            txRef: 'UPI4012883910',
+            notes: 'Partial settlement towards flight booking',
+            status: 'ACTIVE',
+            createdBy: 'u_rohan'
+          }
+        ],
+        settlements: [],
+        activityLogs: [
+          { id: 'act_1', at: '2027-01-10T06:35:00', actor: 'Aarav', type: 'EXPENSE', text: 'Added "Round-Trip Flights (DEL → HAN)" for ₹36,000.00' },
+          { id: 'act_2', at: '2027-01-10T09:15:00', actor: 'Aarav', type: 'EXCHANGE', text: 'Exchanged ₹10,000.00 → 3,000,000 VND at Noi Bai Airport' },
+          { id: 'act_3', at: '2027-01-10T14:10:00', actor: 'Priya', type: 'EXPENSE', text: 'Added "Hanoi Boutique Hotel (3 Nights)" for $180.00 (₹15,210.00)' },
+          { id: 'act_4', at: '2027-01-11T20:30:00', actor: 'Rohan', type: 'EXPENSE', text: 'Added "Old Quarter Street Food & Pho" for 600,000 VND from VND Cash Wallet' },
+          { id: 'act_5', at: '2027-01-12T21:00:00', actor: 'Rohan', type: 'TRANSFER', text: 'Transferred ₹5,000.00 to Aarav via UPI' }
+        ],
+        correctionRequests: []
+      };
+    }
+
+    // =========================================================================
+    // 5. APPLICATION STATE & FIREBASE INTEGRATION
+    // =========================================================================
+    const state = {
+      trips: [createDemoTrip()],
+      activeTripId: 'trip_vn2027',
+      activeUserId: 'u_aarav',
+      currentView: 'dashboard',
+      unreadNotifs: 2,
+      isOnline: navigator.onLine,
+      offlineQueue: [],
+      pendingAttachments: [],
+      charts: {},
+      filters: { search: '', category: '', paidBy: '', addedBy: '', currency: '', instrument: '', status: 'ALL', dateFrom: '', dateTo: '', sort: 'newest' },
+      firebaseReady: false,
+      firebaseUser: null,
+      db: null,
+      auth: null,
+      appId: typeof __app_id !== 'undefined' ? __app_id : 'travelmate-default'
+    };
+
+    function getActiveTrip() {
+      return state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
+    }
+
+    function getActiveUser() {
+      const trip = getActiveTrip();
+      return trip.members.find(m => m.id === state.activeUserId) || trip.members[0];
+    }
+
+    function getMemberName(trip, id) {
+      const m = (trip.members || []).find(x => x.id === id);
+      return m ? m.name : 'Unknown';
+    }
+
+    // Initialize Firebase if environment config is present
+    async function initFirebase() {
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const cfg = JSON.parse(__firebase_config);
+          const app = initializeApp(cfg);
+          state.auth = getAuth(app);
+          state.db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(state.auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(state.auth);
+          }
+
+          onAuthStateChanged(state.auth, (user) => {
+            state.firebaseUser = user;
+            if (user) {
+              state.firebaseReady = true;
+              document.getElementById('authStatusLabel').textContent = user.email ? user.email.split('@')[0] : 'Cloud Synced';
+              subscribeToCloudTrips();
+            }
+          });
+        }
+      } catch (err) {
+        console.warn('Running in local Demo Mode (Firebase config not active):', err.message);
+      }
+    }
+
+    function subscribeToCloudTrips() {
+      if (!state.db || !state.firebaseUser) return;
+      const tripsCol = collection(state.db, 'artifacts', state.appId, 'public', 'data', 'trips');
+      onSnapshot(tripsCol, (snap) => {
+        if (!snap.empty) {
+          const cloudTrips = [];
+          snap.forEach(d => cloudTrips.push(d.data()));
+          if (cloudTrips.length > 0) {
+            state.trips = cloudTrips;
+            if (!state.trips.find(t => t.id === state.activeTripId)) {
+              state.activeTripId = state.trips[0].id;
+            }
+            renderAll();
+          }
+        } else {
+          // Seed demo trip to Firestore on first run
+          persistTripToCloud(state.trips[0]);
+        }
+      }, (err) => {
+        console.warn('Firestore snapshot listener info:', err.message);
+      });
+    }
+
+    async function persistTripToCloud(trip) {
+      if (!state.isOnline) {
+        state.offlineQueue.push({ type: 'SYNC_TRIP', tripId: trip.id, at: new Date().toISOString() });
+        updateSyncIndicator();
+        return;
+      }
+      if (state.firebaseReady && state.db && state.firebaseUser) {
+        try {
+          const ref = doc(state.db, 'artifacts', state.appId, 'public', 'data', 'trips', trip.id);
+          await setDoc(ref, JSON.parse(JSON.stringify(trip)));
+        } catch (err) {
+          console.warn('Cloud save skipped:', err.message);
+        }
+      }
+    }
+
+    window.addEventListener('online', () => {
+      state.isOnline = true;
+      updateSyncIndicator();
+      if (state.offlineQueue.length > 0) {
+        manualSyncOfflineQueue();
+      }
+    });
+
+    window.addEventListener('offline', () => {
+      state.isOnline = false;
+      updateSyncIndicator();
+      showToast('You are offline. Changes will queue and sync automatically.', 'warning');
+    });
+
+    function updateSyncIndicator() {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      const btn = document.getElementById('syncStatusBtn');
+      if (!state.isOnline) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+        text.textContent = `Offline (${state.offlineQueue.length} queued)`;
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-amber-200 bg-amber-50 text-amber-800';
+      } else if (state.offlineQueue.length > 0) {
+        dot.className = 'w-2 h-2 rounded-full bg-blue-500 animate-pulse';
+        text.textContent = `Syncing (${state.offlineQueue.length})`;
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 bg-blue-50 text-blue-700';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        text.textContent = state.firebaseReady ? 'Cloud Synced' : 'Live Demo';
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700';
+      }
+    }
+
+    window.manualSyncOfflineQueue = async function() {
+      if (!state.isOnline) {
+        showToast('Still offline. Connect to internet to sync.', 'warning');
+        return;
+      }
+      if (state.offlineQueue.length > 0) {
+        state.offlineQueue = [];
+        await persistTripToCloud(getActiveTrip());
+        updateSyncIndicator();
+        showToast('All queued offline changes synced!', 'success');
+      } else {
+        showToast('Everything is up to date.', 'info');
+      }
+    };
+
+    // =========================================================================
+    // 6. UI HELPERS: TOASTS, MODALS, CONFIRM DIALOG, NAVIGATION
+    // =========================================================================
+    window.showToast = function(msg, type = 'info') {
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-2 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${msg}</span>`;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    };
+
+    window.openModal = function(id) {
+      document.getElementById(id).classList.remove('hidden');
+      if (id === 'notificationsModal') {
+        state.unreadNotifs = 0;
+        renderNotifications();
+        updateNotifBadge();
+      }
+      if (id === 'authModal') {
+        const banner = document.getElementById('authInfoBanner');
+        banner.innerHTML = state.firebaseUser
+          ? `Connected to Firebase Cloud (UID: <span class="font-mono">${state.firebaseUser.uid}</span>).`
+          : `Currently in <b>Instant Demo Mode</b>. Use the top-right friend switcher to test Admin (Aarav) vs Member (Priya/Rohan) permissions.`;
+      }
+      lucide.createIcons();
+    };
+
+    window.closeModal = function(id) {
+      document.getElementById(id).classList.add('hidden');
+    };
+
+    let confirmResolver = null;
+    function showConfirm(title, message, requireReason = false) {
+      return new Promise(resolve => {
+        confirmResolver = { resolve, requireReason };
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMessage').textContent = message;
+        const wrap = document.getElementById('confirmReasonWrap');
+        const input = document.getElementById('confirmReasonInput');
+        input.value = '';
+        wrap.classList.toggle('hidden', !requireReason);
+        openModal('confirmModal');
+      });
+    }
+
+    window.resolveConfirm = function(ok) {
+      if (!confirmResolver) return;
+      const { resolve, requireReason } = confirmResolver;
+      const reason = document.getElementById('confirmReasonInput').value.trim();
+      if (ok && requireReason && !reason) {
+        showToast('Please enter a reason for the audit log.', 'warning');
+        return;
+      }
+      closeModal('confirmModal');
+      confirmResolver = null;
+      resolve(ok ? (requireReason ? reason : true) : false);
+    };
+
+    function logActivity(trip, type, text) {
+      const actor = getActiveUser().name;
+      trip.activityLogs.unshift({
+        id: 'act_' + Date.now(),
+        at: new Date().toISOString(),
+        actor,
+        type,
+        text
+      });
+      state.unreadNotifs++;
+      updateNotifBadge();
+    }
+
+    function updateNotifBadge() {
+      const b = document.getElementById('notifBadge');
+      if (state.unreadNotifs > 0) {
+        b.textContent = state.unreadNotifs > 9 ? '9+' : state.unreadNotifs;
+        b.classList.remove('hidden');
+      } else {
+        b.classList.add('hidden');
+      }
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Copied to clipboard!', 'success');
+    }
+
+    // Navigation setup
+    document.querySelectorAll('.nav-btn, .mobile-nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.currentView = btn.dataset.view;
+        renderAll();
+      });
+    });
+
+    window.switchActiveUser = function(uid) {
+      state.activeUserId = uid;
+      showToast(`Switched active user to ${getActiveUser().name} (${getActiveUser().role})`, 'info');
+      renderAll();
+    };
+
+    // =========================================================================
+    // 7. HEADER, SIDEBAR & TRIP SWITCHER RENDERING
+    // =========================================================================
+    function renderChrome() {
+      const trip = getActiveTrip();
+      const user = getActiveUser();
+
+      // Trip selects
+      const opts = state.trips.map(t => `<option value="${t.id}" ${t.id === trip.id ? 'selected' : ''}>${t.name}</option>`).join('');
+      const dSel = document.getElementById('desktopTripSelect');
+      const mSel = document.getElementById('mobileTripSelect');
+      dSel.innerHTML = opts;
+      mSel.innerHTML = opts;
+      dSel.onchange = (e) => { state.activeTripId = e.target.value; state.activeUserId = getActiveTrip().members[0].id; renderAll(); };
+      mSel.onchange = (e) => { state.activeTripId = e.target.value; state.activeUserId = getActiveTrip().members[0].id; renderAll(); };
+
+      // Demo user switcher
+      const uSel = document.getElementById('demoUserSelect');
+      uSel.innerHTML = trip.members.map(m =>
+        `<option value="${m.id}" ${m.id === user.id ? 'selected' : ''}>${m.name} (${m.role === 'ADMIN' ? 'Admin' : 'Member'})</option>`
+      ).join('');
+
+      // Header metadata
+      const days = Math.max(1, Math.round((new Date(trip.endDate) - new Date(trip.startDate)) / 86400000) + 1);
+      const activeCount = (trip.expenses || []).filter(e => e.status === 'ACTIVE').length;
+      document.getElementById('headerTripName').textContent = trip.name;
+      document.getElementById('headerTripStatus').textContent = trip.status;
+      document.getElementById('headerTripMeta').textContent = `${trip.destination} • ${days} days • ${activeCount} expenses • Base: ${trip.baseCurrency}`;
+
+      // Active nav styles
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        const active = b.dataset.view === state.currentView;
+        b.className = `nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${active ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'}`;
+      });
+      document.querySelectorAll('.mobile-nav-btn').forEach(b => {
+        const active = b.dataset.view === state.currentView;
+        b.className = `mobile-nav-btn flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-semibold ${active ? 'text-blue-600' : 'text-slate-500'}`;
+      });
+
+      updateSyncIndicator();
+      updateNotifBadge();
+    }
+
+    function renderAll() {
+      renderChrome();
+      const main = document.getElementById('mainContent');
+      // Destroy old charts before re-rendering
+      Object.values(state.charts).forEach(c => c && c.destroy());
+      state.charts = {};
+
+      if (state.currentView === 'dashboard') renderDashboard(main);
+      else if (state.currentView === 'expenses') renderExpensesView(main);
+      else if (state.currentView === 'exchange') renderExchangeView(main);
+      else if (state.currentView === 'transfers') renderTransfersView(main);
+      else if (state.currentView === 'settlements') renderSettlementsView(main);
+      else if (state.currentView === 'reports') renderReportsView(main);
+      else if (state.currentView === 'settings') renderSettingsView(main);
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 8. VIEW 1: DASHBOARD WITH 7 SUMMARY CARDS, PARTICIPANTS & 5 CHARTS
+    // =========================================================================
+    function renderDashboard(container) {
+      const trip = getActiveTrip();
+      const me = getActiveUser();
+      const fin = computeTripFinancials(trip);
+      const myLedger = fin.ledger[me.id] || { paidPaise: 0, sharePaise: 0, netBalancePaise: 0 };
+      const iOwe = myLedger.netBalancePaise < 0 ? -myLedger.netBalancePaise : 0;
+      const othersOweMe = myLedger.netBalancePaise > 0 ? myLedger.netBalancePaise : 0;
+
+      const cards = [
+        { label: 'Total Trip Expenses', val: formatINR(fin.totalTripExpensesPaise), sub: `${fin.activeExpenses.length} active expenses`, color: 'text-slate-900', icon: 'wallet', bg: 'bg-blue-50 text-blue-600' },
+        { label: `Total Paid by ${me.name}`, val: formatINR(myLedger.paidPaise), sub: 'Incl. shared cash funded', color: 'text-blue-700', icon: 'credit-card', bg: 'bg-blue-50 text-blue-600' },
+        { label: 'My Actual Share', val: formatINR(myLedger.sharePaise), sub: 'Your true trip cost', color: 'text-slate-900', icon: 'pie-chart', bg: 'bg-slate-100 text-slate-600' },
+        { label: 'Amount I Owe', val: formatINR(iOwe), sub: iOwe > 0 ? 'Pending to pay' : 'All clear!', color: iOwe > 0 ? 'text-rose-600' : 'text-emerald-600', icon: 'arrow-up-right', bg: 'bg-rose-50 text-rose-600' },
+        { label: 'Others Owe Me', val: formatINR(othersOweMe), sub: othersOweMe > 0 ? 'To receive back' : 'Nothing pending', color: othersOweMe > 0 ? 'text-emerald-600' : 'text-slate-600', icon: 'arrow-down-left', bg: 'bg-emerald-50 text-emerald-600' },
+        { label: 'Total Settled', val: formatINR(fin.totalSettledPaise), sub: 'Transfers & settlements', color: 'text-emerald-700', icon: 'check-circle-2', bg: 'bg-emerald-50 text-emerald-600' },
+        { label: 'Unsettled Balance', val: formatINR(fin.unsettledTotalPaise), sub: `${fin.suggestedSettlements.length} suggested transfer(s)`, color: 'text-amber-700', icon: 'scale', bg: 'bg-amber-50 text-amber-600' }
+      ];
+
+      container.innerHTML = `
+        <!-- 7 Summary Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+          ${cards.map(c => `
+            <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-col justify-between">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-semibold text-slate-500 leading-tight">${c.label}</span>
+                <div class="w-7 h-7 rounded-lg ${c.bg} flex items-center justify-center shrink-0">
+                  <i data-lucide="${c.icon}" class="w-3.5 h-3.5"></i>
+                </div>
+              </div>
+              <div class="text-base sm:text-lg font-extrabold tabular-nums ${c.color}">${c.val}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5 truncate">${c.sub}</div>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- Participant Summary -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="font-bold text-slate-900 text-sm">Participant Financial Summary</h2>
+            <button onclick="state.currentView='settlements'; renderAll();" class="text-xs font-semibold text-blue-600 hover:underline">View Settlement Plan →</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-3">Friend</th>
+                  <th class="px-4 py-3 text-right">Total Paid</th>
+                  <th class="px-4 py-3 text-right">Actual Share</th>
+                  <th class="px-4 py-3 text-right">Net Balance</th>
+                  <th class="px-4 py-3 text-right">To Receive</th>
+                  <th class="px-4 py-3 text-right">To Pay</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${Object.values(fin.ledger).map(r => {
+                  const rec = r.netBalancePaise > 0 ? r.netBalancePaise : 0;
+                  const pay = r.netBalancePaise < 0 ? -r.netBalancePaise : 0;
+                  return `
+                    <tr class="hover:bg-slate-50/70">
+                      <td class="px-4 py-3 font-semibold text-slate-900 flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-full ${r.member.color} text-white text-[11px] font-bold flex items-center justify-center">${r.member.initials}</span>
+                        <div>
+                          <div>${r.member.name} ${r.member.id === me.id ? '<span class="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full ml-1">You</span>' : ''}</div>
+                          <div class="text-[10px] text-slate-400">${r.member.role}</div>
+                        </div>
+                      </td>
+                      <td class="px-4 py-3 text-right font-semibold tabular-nums">${formatINR(r.paidPaise)}</td>
+                      <td class="px-4 py-3 text-right font-semibold tabular-nums">${formatINR(r.sharePaise)}</td>
+                      <td class="px-4 py-3 text-right font-bold tabular-nums ${r.netBalancePaise >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${r.netBalancePaise > 0 ? '+' : ''}${formatINR(r.netBalancePaise)}</td>
+                      <td class="px-4 py-3 text-right font-bold tabular-nums text-emerald-600">${rec > 0 ? formatINR(rec) : '—'}</td>
+                      <td class="px-4 py-3 text-right font-bold tabular-nums text-rose-600">${pay > 0 ? formatINR(pay) : '—'}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 5 Chart.js Visualizations -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">1. Category-wise Expenses (₹)</h3>
+            <div class="h-60"><canvas id="chartCategory"></canvas></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">2. Daily Expense Trend (₹)</h3>
+            <div class="h-60"><canvas id="chartDaily"></canvas></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">3. Friend-wise Paid vs Actual Share (₹)</h3>
+            <div class="h-60"><canvas id="chartFriends"></canvas></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">4. Currency-wise Spending (INR Equiv.)</h3>
+            <div class="h-60"><canvas id="chartCurrency"></canvas></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm lg:col-span-2">
+            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">5. Payment Instrument Distribution (₹)</h3>
+            <div class="h-60"><canvas id="chartInstrument"></canvas></div>
+          </div>
+        </div>
+      `;
+
+      buildDashboardCharts(fin);
+    }
+
+    function buildDashboardCharts(fin) {
+      const palette = ['#2563eb', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#64748b'];
+
+      // 1. Category
+      const catMap = {};
+      fin.activeExpenses.forEach(e => catMap[e.category] = (catMap[e.category] || 0) + fromPaise(e.inrPaise));
+      state.charts.cat = new Chart(document.getElementById('chartCategory'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(catMap), datasets: [{ data: Object.values(catMap), backgroundColor: palette }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 } } } } }
+      });
+
+      // 2. Daily Trend
+      const dayMap = {};
+      fin.activeExpenses.forEach(e => {
+        const d = (e.date || '').slice(0, 10);
+        dayMap[d] = (dayMap[d] || 0) + fromPaise(e.inrPaise);
+      });
+      const sortedDays = Object.keys(dayMap).sort();
+      state.charts.daily = new Chart(document.getElementById('chartDaily'), {
+        type: 'line',
+        data: { labels: sortedDays, datasets: [{ label: 'Daily Spend (₹)', data: sortedDays.map(d => dayMap[d]), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.1)', fill: true, tension: 0.3 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      // 3. Friend Paid vs Share
+      const rows = Object.values(fin.ledger);
+      state.charts.friends = new Chart(document.getElementById('chartFriends'), {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.member.name),
+          datasets: [
+            { label: 'Total Paid (₹)', data: rows.map(r => fromPaise(r.paidPaise)), backgroundColor: '#2563eb', borderRadius: 6 },
+            { label: 'Actual Share (₹)', data: rows.map(r => fromPaise(r.sharePaise)), backgroundColor: '#10b981', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+
+      // 4. Currency-wise
+      const currMap = {};
+      fin.activeExpenses.forEach(e => currMap[e.currency] = (currMap[e.currency] || 0) + fromPaise(e.inrPaise));
+      state.charts.curr = new Chart(document.getElementById('chartCurrency'), {
+        type: 'bar',
+        data: { labels: Object.keys(currMap), datasets: [{ label: 'INR Equivalent (₹)', data: Object.values(currMap), backgroundColor: '#8b5cf6', borderRadius: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      // 5. Payment Instrument
+      const instMap = {};
+      fin.activeExpenses.forEach(e => instMap[e.instrument] = (instMap[e.instrument] || 0) + fromPaise(e.inrPaise));
+      state.charts.inst = new Chart(document.getElementById('chartInstrument'), {
+        type: 'bar',
+        data: { labels: Object.keys(instMap), datasets: [{ label: 'Amount (₹)', data: Object.values(instMap), backgroundColor: palette, borderRadius: 6 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+    }
+
+    // =========================================================================
+    // 9. VIEW 2: EXPENSE HISTORY, FILTERS & DETAIL MODAL
+    // =========================================================================
+    function renderExpensesView(container) {
+      const trip = getActiveTrip();
+      const f = state.filters;
+
+      let list = [...(trip.expenses || [])];
+      if (f.search) {
+        const q = f.search.toLowerCase();
+        list = list.filter(e => (e.title + ' ' + (e.merchant || '') + ' ' + (e.notes || '')).toLowerCase().includes(q));
+      }
+      if (f.category) list = list.filter(e => e.category === f.category);
+      if (f.paidBy) list = list.filter(e => e.paidBy === f.paidBy);
+      if (f.addedBy) list = list.filter(e => e.addedBy === f.addedBy);
+      if (f.currency) list = list.filter(e => e.currency === f.currency);
+      if (f.instrument) list = list.filter(e => e.instrument === f.instrument);
+      if (f.status !== 'ALL') list = list.filter(e => e.status === f.status);
+      if (f.dateFrom) list = list.filter(e => (e.date || '').slice(0, 10) >= f.dateFrom);
+      if (f.dateTo) list = list.filter(e => (e.date || '').slice(0, 10) <= f.dateTo);
+
+      if (f.sort === 'newest') list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      else if (f.sort === 'oldest') list.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      else if (f.sort === 'highest') list.sort((a, b) => b.inrPaise - a.inrPaise);
+      else if (f.sort === 'lowest') list.sort((a, b) => a.inrPaise - b.inrPaise);
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Expense History</h2>
+            <p class="text-xs text-slate-500">Showing ${list.length} of ${(trip.expenses || []).length} recorded expenses</p>
+          </div>
+          <button onclick="openExpenseModal()" class="inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> Add Expense
+          </button>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
+          <input type="text" placeholder="Search title, merchant..." value="${f.search}" oninput="state.filters.search=this.value; renderExpensesView(document.getElementById('mainContent')); lucide.createIcons();" class="col-span-2 rounded-lg border border-slate-300 px-3 py-1.5" />
+          <select onchange="state.filters.category=this.value; renderAll();" class="rounded-lg border border-slate-300 px-2 py-1.5">
+            <option value="">All Categories</option>
+            ${trip.categories.map(c => `<option value="${c}" ${f.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+          <select onchange="state.filters.paidBy=this.value; renderAll();" class="rounded-lg border border-slate-300 px-2 py-1.5">
+            <option value="">Paid By: All</option>
+            ${trip.members.map(m => `<option value="${m.id}" ${f.paidBy === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}
+          </select>
+          <select onchange="state.filters.instrument=this.value; renderAll();" class="rounded-lg border border-slate-300 px-2 py-1.5">
+            <option value="">All Instruments</option>
+            ${['UPI','Cash – INR','Cash – Foreign Currency','Credit Card','Debit Card','Forex Card','Bank Transfer','Other'].map(i => `<option value="${i}" ${f.instrument === i ? 'selected' : ''}>${i}</option>`).join('')}
+          </select>
+          <select onchange="state.filters.sort=this.value; renderAll();" class="rounded-lg border border-slate-300 px-2 py-1.5">
+            <option value="newest" ${f.sort === 'newest' ? 'selected' : ''}>Sort: Newest</option>
+            <option value="oldest" ${f.sort === 'oldest' ? 'selected' : ''}>Sort: Oldest</option>
+            <option value="highest" ${f.sort === 'highest' ? 'selected' : ''}>Sort: Highest ₹</option>
+            <option value="lowest" ${f.sort === 'lowest' ? 'selected' : ''}>Sort: Lowest ₹</option>
+          </select>
+        </div>
+
+        <!-- Expense Cards / Table -->
+        <div class="space-y-2.5">
+          ${list.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">No expenses match your filters.</div>` : list.map(e => {
+            const isRev = e.status === 'REVERSED';
+            return `
+              <div onclick="openExpenseDetail('${e.id}')" class="cursor-pointer bg-white hover:border-blue-300 rounded-2xl border border-slate-200 p-4 shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isRev ? 'opacity-60 bg-slate-50' : ''}">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div class="w-10 h-10 rounded-xl ${isRev ? 'bg-rose-100 text-rose-600' : 'bg-blue-50 text-blue-600'} flex items-center justify-center shrink-0">
+                    <i data-lucide="receipt" class="w-5 h-5"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-bold text-slate-900 text-sm ${isRev ? 'line-through' : ''}">${e.title}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">${e.category}</span>
+                      ${isRev ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">REVERSED</span>' : ''}
+                      ${(e.attachments && e.attachments.length > 0) ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 flex items-center gap-0.5"><i data-lucide="paperclip" class="w-3 h-3"></i> ' + e.attachments.length + '</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>${(e.date || '').replace('T', ' ')}</span>
+                      <span>Paid by <b class="text-slate-700">${getMemberName(trip, e.paidBy)}</b></span>
+                      <span>Added by <b class="text-slate-700">${getMemberName(trip, e.addedBy)}</b></span>
+                      <span>${e.instrument}${e.cardDetails?.last4 ? ' (••' + e.cardDetails.last4 + ')' : ''}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="text-left sm:text-right shrink-0">
+                  <div class="text-base font-extrabold tabular-nums ${isRev ? 'text-slate-400 line-through' : 'text-slate-900'}">${formatINR(e.inrPaise)}</div>
+                  ${e.currency !== 'INR' ? `<div class="text-[11px] text-slate-500 tabular-nums">${formatCurr(e.amount, e.currency)}</div>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    window.openExpenseDetail = function(expId) {
+      const trip = getActiveTrip();
+      const me = getActiveUser();
+      const e = trip.expenses.find(x => x.id === expId);
+      if (!e) return;
+      const canModify = me.role === 'ADMIN' || e.addedBy === me.id;
+
+      document.getElementById('expenseDetailBody').innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700">${e.category}</span>
+            <h3 class="text-lg font-extrabold text-slate-900 mt-1">${e.title}</h3>
+            <p class="text-xs text-slate-500">${(e.date || '').replace('T', ' ')} ${e.location ? '• ' + e.location : ''}</p>
+          </div>
+          <div class="text-right">
+            <div class="text-xl font-extrabold text-blue-700 tabular-nums">${formatINR(e.inrPaise)}</div>
+            ${e.currency !== 'INR' ? `<div class="text-xs text-slate-500">${formatCurr(e.amount, e.currency)} @ ₹${e.fxRate}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div><span class="text-slate-400">Paid By:</span> <b class="text-slate-800">${getMemberName(trip, e.paidBy)}</b></div>
+          <div><span class="text-slate-400">Added By:</span> <b class="text-slate-800">${getMemberName(trip, e.addedBy)}</b></div>
+          <div><span class="text-slate-400">Instrument:</span> <b class="text-slate-800">${e.instrument}</b></div>
+          <div><span class="text-slate-400">Status:</span> <b class="${e.status === 'ACTIVE' ? 'text-emerald-600' : 'text-rose-600'}">${e.status}</b></div>
+          ${e.merchant ? `<div><span class="text-slate-400">Merchant:</span> <b>${e.merchant}</b></div>` : ''}
+          ${e.invoiceNo ? `<div><span class="text-slate-400">Invoice #:</span> <b>${e.invoiceNo}</b></div>` : ''}
+          ${e.cardDetails ? `<div class="col-span-2 text-blue-800 bg-blue-50 p-2 rounded-lg">Card: <b>${e.cardDetails.bank || 'Card'} ••${e.cardDetails.last4 || 'XXXX'}</b> (Owner: ${getMemberName(trip, e.cardDetails.ownerId)})</div>` : ''}
+          ${e.walletId ? `<div class="col-span-2 text-emerald-800 bg-emerald-50 p-2 rounded-lg">Funded from Shared Foreign Cash Wallet (${e.walletId})</div>` : ''}
+          ${e.notes ? `<div class="col-span-2"><span class="text-slate-400">Notes:</span> ${e.notes}</div>` : ''}
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold text-slate-700 uppercase mb-2">Split Breakdown (${e.splitType})</h4>
+          <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
+            ${Object.entries(e.splits || {}).map(([uid, p]) => `
+              <div class="px-3.5 py-2 flex justify-between bg-white">
+                <span class="font-medium text-slate-700">${getMemberName(trip, uid)}</span>
+                <span class="font-bold tabular-nums text-slate-900">${formatINR(p)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        ${(e.attachments && e.attachments.length > 0) ? `
+          <div>
+            <h4 class="text-xs font-bold text-slate-700 uppercase mb-2">Attached Invoices</h4>
+            <div class="flex flex-wrap gap-2">
+              ${e.attachments.map((att, idx) => `
+                <button onclick="openLightbox('${att.dataUrl}', '${att.name}')" class="group relative w-20 h-20 rounded-xl border border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center">
+                  ${att.type.startsWith('image/') ? `<img src="${att.dataUrl}" class="w-full h-full object-cover" />` : `<span class="text-[10px] font-bold text-slate-600">PDF</span>`}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div>
+          <h4 class="text-xs font-bold text-slate-700 uppercase mb-1.5">Audit Trail</h4>
+          <div class="space-y-1 text-[11px] text-slate-500">
+            ${(e.auditLog || []).map(a => `<div>• <b>${a.by}</b>: ${a.action} <span class="text-slate-400">(${a.at.slice(0,16).replace('T',' ')})</span></div>`).join('')}
+          </div>
+        </div>
+
+        <div class="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-100">
+          ${e.status === 'ACTIVE' ? (canModify ? `
+            <button onclick="closeModal('expenseDetailModal'); openExpenseModal('${e.id}');" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100">Edit Expense</button>
+            <button onclick="reverseExpense('${e.id}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100">Reverse Expense</button>
+          ` : `
+            <button onclick="proposeCorrection('${e.id}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100">Propose Correction</button>
+          `) : ''}
+          <button onclick="closeModal('expenseDetailModal')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700">Close</button>
+        </div>
+      `;
+      openModal('expenseDetailModal');
+    };
+
+    window.openLightbox = function(dataUrl, title) {
+      document.getElementById('lightboxImg').src = dataUrl;
+      document.getElementById('lightboxTitle').textContent = title || 'Invoice';
+      document.getElementById('lightboxDownload').href = dataUrl;
+      openModal('lightboxModal');
+    };
+
+    window.reverseExpense = async function(expId) {
+      const reason = await showConfirm('Reverse Expense?', 'Financial records are immutable. Reversing marks this expense as REVERSED and removes it from balances while preserving the audit trail.', true);
+      if (!reason) return;
+      const trip = getActiveTrip();
+      const e = trip.expenses.find(x => x.id === expId);
+      if (!e) return;
+      e.status = 'REVERSED';
+      e.auditLog.push({ at: new Date().toISOString(), by: getActiveUser().name, action: `REVERSED: ${reason}` });
+      logActivity(trip, 'REVERSAL', `Reversed expense "${e.title}" (${reason})`);
+      await persistTripToCloud(trip);
+      closeModal('expenseDetailModal');
+      showToast('Expense reversed with audit trail.', 'success');
+      renderAll();
+    };
+
+    window.proposeCorrection = async function(expId) {
+      const reason = await showConfirm('Propose Correction', 'You do not own this expense. Submit a correction request for the Trip Admin to review.', true);
+      if (!reason) return;
+      const trip = getActiveTrip();
+      const e = trip.expenses.find(x => x.id === expId);
+      trip.correctionRequests = trip.correctionRequests || [];
+      trip.correctionRequests.push({ id: 'cr_' + Date.now(), expId, title: e.title, by: getActiveUser().name, note: reason, at: new Date().toISOString() });
+      logActivity(trip, 'CORRECTION', `Proposed correction on "${e.title}": ${reason}`);
+      await persistTripToCloud(trip);
+      closeModal('expenseDetailModal');
+      showToast('Correction request sent to Trip Admin.', 'success');
+    };
+
+    // =========================================================================
+    // 10. EXPENSE MODAL LOGIC (7-MODE SPLIT, CARD, WALLET, ATTACHMENTS)
+    // =========================================================================
+    window.openExpenseModal = function(editId = null) {
+      const trip = getActiveTrip();
+      const me = getActiveUser();
+      const form = document.getElementById('expenseForm');
+      form.reset();
+      state.pendingAttachments = [];
+      document.getElementById('expSubmissionToken').value = 'sub_' + Date.now();
+      document.getElementById('expAddedByLabel').textContent = me.name;
+
+      // Populate selects
+      document.getElementById('expCategory').innerHTML = trip.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+      const memberOpts = trip.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+      document.getElementById('expPaidBy').innerHTML = memberOpts;
+      document.getElementById('cardOwner').innerHTML = memberOpts;
+      document.getElementById('expPaidBy').value = me.id;
+      document.getElementById('cardOwner').value = me.id;
+
+      // Populate Wallets
+      const fin = computeTripFinancials(trip);
+      const wList = Object.values(fin.wallets);
+      document.getElementById('expWalletId').innerHTML = wList.length > 0
+        ? wList.map(w => `<option value="${w.id}">${w.foreignCurrency} Wallet (${formatCurr(w.remainingForeign, w.foreignCurrency)} left • Holder: ${getMemberName(trip, w.cashHolder)})</option>`).join('')
+        : '<option value="">No Foreign Cash Wallets yet — record an Exchange first</option>';
+
+      if (editId) {
+        const e = trip.expenses.find(x => x.id === editId);
+        document.getElementById('expenseModalTitle').textContent = 'Edit Expense';
+        document.getElementById('expId').value = e.id;
+        document.getElementById('expTitle').value = e.title;
+        document.getElementById('expAmount').value = e.amount;
+        document.getElementById('expCurrency').value = e.currency;
+        document.getElementById('expFxRate').value = e.fxRate;
+        document.getElementById('expDate').value = e.date;
+        document.getElementById('expCategory').value = e.category;
+        document.getElementById('expPaidBy').value = e.paidBy;
+        document.getElementById('expInstrument').value = e.instrument;
+        document.getElementById('expSplitType').value = e.splitType;
+        document.getElementById('expMerchant').value = e.merchant || '';
+        document.getElementById('expInvoiceNo').value = e.invoiceNo || '';
+        document.getElementById('expLocation').value = e.location || '';
+        document.getElementById('expNotes').value = e.notes || '';
+        state.pendingAttachments = [...(e.attachments || [])];
+      } else {
+        document.getElementById('expenseModalTitle').textContent = 'Add New Expense';
+        document.getElementById('expId').value = '';
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        document.getElementById('expDate').value = now.toISOString().slice(0, 16);
+        document.getElementById('expCurrency').value = trip.baseCurrency || 'INR';
+      }
+
+      onExpenseCurrencyChange();
+      onInstrumentChange();
+      renderSplitInputs();
+      renderPendingAttachments();
+      openModal('expenseModal');
+    };
+
+    window.onExpenseCurrencyChange = function() {
+      const curr = document.getElementById('expCurrency').value;
+      const fxBox = document.getElementById('expFxBox');
+      if (curr === 'INR') {
+        fxBox.classList.add('hidden');
+        document.getElementById('expFxRate').value = 1;
+      } else {
+        fxBox.classList.remove('hidden');
+        document.getElementById('expFxRate').value = DEFAULT_FX_TO_INR[curr] || 1;
+      }
+      updateExpenseInrPreview();
+    };
+
+    window.onInstrumentChange = function() {
+      const inst = document.getElementById('expInstrument').value;
+      document.getElementById('expCardBox').classList.toggle('hidden', !['Credit Card', 'Debit Card', 'Forex Card'].includes(inst));
+      document.getElementById('expWalletBox').classList.toggle('hidden', inst !== 'Cash – Foreign Currency');
+      if (inst === 'Cash – Foreign Currency') onWalletSelectChange();
+    };
+
+    window.onWalletSelectChange = function() {
+      const trip = getActiveTrip();
+      const wid = document.getElementById('expWalletId').value;
+      const fin = computeTripFinancials(trip);
+      const w = fin.wallets[wid];
+      if (w) {
+        document.getElementById('expCurrency').value = w.foreignCurrency;
+        document.getElementById('expFxBox').classList.remove('hidden');
+        document.getElementById('expFxRate').value = w.effectiveInrPerForeign.toFixed(6);
+        document.getElementById('expWalletHint').textContent = `Effective Rate: 1 ${w.foreignCurrency} = ₹${w.effectiveInrPerForeign.toFixed(6)} • Remaining: ${formatCurr(w.remainingForeign, w.foreignCurrency)}`;
+        updateExpenseInrPreview();
+      }
+    };
+
+    window.syncCardInrDebited = function() {
+      const debited = Number(document.getElementById('cardInrDebited').value);
+      const amt = Number(document.getElementById('expAmount').value);
+      if (debited > 0 && amt > 0) {
+        document.getElementById('expFxRate').value = (debited / amt).toFixed(6);
+        updateExpenseInrPreview();
+      }
+    };
+
+    function getExpenseTotalPaise() {
+      const amt = Number(document.getElementById('expAmount').value) || 0;
+      const curr = document.getElementById('expCurrency').value;
+      const rate = curr === 'INR' ? 1 : (Number(document.getElementById('expFxRate').value) || 1);
+      return toPaise(amt * rate);
+    }
+
+    window.updateExpenseInrPreview = function() {
+      const p = getExpenseTotalPaise();
+      document.getElementById('expInrPreview').textContent = formatINR(p);
+      validateLiveSplit();
+    };
+
+    window.renderSplitInputs = function() {
+      const trip = getActiveTrip();
+      const type = document.getElementById('expSplitType').value;
+      const box = document.getElementById('splitInputsContainer');
+
+      if (type === 'equal' || type === 'exclude') {
+        box.innerHTML = trip.members.map(m => `
+          <label class="flex items-center justify-between p-2 rounded-lg bg-white border border-slate-200 text-xs cursor-pointer">
+            <span class="font-semibold text-slate-700">${m.name}</span>
+            <input type="checkbox" data-split-uid="${m.id}" ${type === 'equal' ? 'checked' : ''} onchange="validateLiveSplit()" class="w-4 h-4 accent-blue-600" />
+          </label>
+        `).join('');
+      } else if (type === 'single') {
+        box.innerHTML = `
+          <select id="splitSingleTarget" onchange="validateLiveSplit()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
+            ${trip.members.map(m => `<option value="${m.id}">${m.name} (100%)</option>`).join('')}
+          </select>
+        `;
+      } else {
+        const placeholder = type === 'percentage' ? '%' : (type === 'shares' ? 'Shares (e.g. 1)' : '₹ Amount');
+        const defaultVal = type === 'shares' ? '1' : (type === 'percentage' ? (100 / trip.members.length).toFixed(2) : '');
+        box.innerHTML = trip.members.map(m => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs">
+            <span class="font-semibold text-slate-700">${m.name}</span>
+            <input type="number" step="0.01" min="0" data-split-uid="${m.id}" value="${defaultVal}" placeholder="${placeholder}" oninput="validateLiveSplit()" class="w-28 rounded-lg border border-slate-300 px-2 py-1 text-right tabular-nums" />
+          </div>
+        `).join('');
+      }
+      validateLiveSplit();
+    };
+
+    function gatherSplitInputs() {
+      const type = document.getElementById('expSplitType').value;
+      const inputs = {};
+      if (type === 'single') {
+        const sel = document.getElementById('splitSingleTarget');
+        inputs.singleTarget = sel ? sel.value : null;
+      } else if (type === 'equal' || type === 'exclude') {
+        document.querySelectorAll('[data-split-uid]').forEach(el => inputs[el.dataset.splitUid] = el.checked);
+      } else {
+        document.querySelectorAll('[data-split-uid]').forEach(el => inputs[el.dataset.splitUid] = Number(el.value || 0));
+      }
+      return inputs;
+    }
+
+    window.validateLiveSplit = function() {
+      const trip = getActiveTrip();
+      const totalPaise = getExpenseTotalPaise();
+      const type = document.getElementById('expSplitType').value;
+      const res = calculateSplits(totalPaise, type, trip.members.map(m => m.id), gatherSplitInputs());
+      const msg = document.getElementById('splitValidationMsg');
+      if (totalPaise <= 0) {
+        msg.className = 'text-xs text-slate-400';
+        msg.textContent = 'Enter an amount to preview split.';
+      } else if (res.valid) {
+        msg.className = 'text-xs font-semibold text-emerald-700';
+        msg.textContent = '✓ Exact split: ' + trip.members.map(m => `${m.name}: ${formatINR(res.splits[m.id])}`).join(' | ');
+      } else {
+        msg.className = 'text-xs font-semibold text-rose-600';
+        msg.textContent = '⚠ ' + res.error;
+      }
+      return res;
+    };
+
+    window.handleExpenseFileSelect = function(e) {
+      const files = Array.from(e.target.files || []);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          state.pendingAttachments.push({ name: file.name, type: file.type, dataUrl: ev.target.result });
+          renderPendingAttachments();
+        };
+        reader.readAsDataURL(file);
+      });
+    };
+
+    function renderPendingAttachments() {
+      const box = document.getElementById('expAttachmentsPreview');
+      box.innerHTML = state.pendingAttachments.map((att, idx) => `
+        <div class="relative w-16 h-16 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex items-center justify-center">
+          ${att.type.startsWith('image/') ? `<img src="${att.dataUrl}" class="w-full h-full object-cover" />` : `<span class="text-[10px] font-bold">PDF</span>`}
+          <button type="button" onclick="state.pendingAttachments.splice(${idx},1); renderPendingAttachments();" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center">×</button>
+        </div>
+      `).join('');
+    }
+
+    let isSubmittingExpense = false;
+    window.handleExpenseSubmit = async function(ev) {
+      ev.preventDefault();
+      if (isSubmittingExpense) return;
+
+      const trip = getActiveTrip();
+      const me = getActiveUser();
+      const totalPaise = getExpenseTotalPaise();
+      const splitRes = validateLiveSplit();
+      if (!splitRes.valid) {
+        showToast(splitRes.error, 'error');
+        return;
+      }
+
+      const inst = document.getElementById('expInstrument').value;
+      const last4 = document.getElementById('cardLast4').value.trim();
+      if (['Credit Card', 'Debit Card', 'Forex Card'].includes(inst) && last4 && !/^\d{4}$/.test(last4)) {
+        showToast('Card field must be exactly 4 digits (never enter full card # or CVV).', 'error');
+        return;
+      }
+
+      isSubmittingExpense = true;
+      try {
+        const editId = document.getElementById('expId').value;
+        const curr = document.getElementById('expCurrency').value;
+        const amount = Number(document.getElementById('expAmount').value);
+        const fxRate = curr === 'INR' ? 1 : Number(document.getElementById('expFxRate').value);
+
+        const expObj = {
+          id: editId || ('exp_' + Date.now()),
+          tripId: trip.id,
+          title: document.getElementById('expTitle').value.trim(),
+          amount,
+          currency: curr,
+          fxRate,
+          inrPaise: totalPaise,
+          date: document.getElementById('expDate').value,
+          paidBy: document.getElementById('expPaidBy').value,
+          addedBy: me.id,
+          category: document.getElementById('expCategory').value,
+          instrument: inst,
+          walletId: inst === 'Cash – Foreign Currency' ? document.getElementById('expWalletId').value : null,
+          cardDetails: ['Credit Card', 'Debit Card', 'Forex Card'].includes(inst) ? {
+            ownerId: document.getElementById('cardOwner').value,
+            last4,
+            bank: document.getElementById('cardBank').value.trim(),
+            txRef: document.getElementById('cardTxRef').value.trim(),
+            fxFee: Number(document.getElementById('cardFxFee').value || 0)
+          } : null,
+          splitType: document.getElementById('expSplitType').value,
+          splits: splitRes.splits,
+          merchant: document.getElementById('expMerchant').value.trim(),
+          invoiceNo: document.getElementById('expInvoiceNo').value.trim(),
+          location: document.getElementById('expLocation').value.trim(),
+          notes: document.getElementById('expNotes').value.trim(),
+          attachments: [...state.pendingAttachments],
+          status: 'ACTIVE'
+        };
+
+        if (editId) {
+          const idx = trip.expenses.findIndex(x => x.id === editId);
+          expObj.addedBy = trip.expenses[idx].addedBy;
+          expObj.auditLog = [...(trip.expenses[idx].auditLog || []), { at: new Date().toISOString(), by: me.name, action: 'Edited expense' }];
+          trip.expenses[idx] = expObj;
+          logActivity(trip, 'EXPENSE', `Edited "${expObj.title}" (${formatINR(expObj.inrPaise)})`);
+        } else {
+          expObj.auditLog = [{ at: new Date().toISOString(), by: me.name, action: 'Created expense' }];
+          trip.expenses.unshift(expObj);
+          logActivity(trip, 'EXPENSE', `Added "${expObj.title}" for ${formatINR(expObj.inrPaise)}`);
+        }
+
+        await persistTripToCloud(trip);
+        closeModal('expenseModal');
+        showToast(editId ? 'Expense updated!' : 'Expense saved!', 'success');
+        renderAll();
+      } finally {
+        isSubmittingExpense = false;
+      }
+    };
+
+    // =========================================================================
+    // 11. VIEW 3: MONEY EXCHANGE & SHARED CASH WALLETS
+    // =========================================================================
+    function renderExchangeView(container) {
+      const trip = getActiveTrip();
+      const fin = computeTripFinancials(trip);
+      const wallets = Object.values(fin.wallets);
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Currency Exchange & Foreign Cash Wallets</h2>
+            <p class="text-xs text-slate-500">Exchanges are currency conversions (NOT trip expenses). Spending from a wallet deducts balance once without double counting.</p>
+          </div>
+          <button onclick="openExchangeModal()" class="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm">
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i> Record Exchange
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${wallets.length === 0 ? `<div class="col-span-2 bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400 text-sm">No currency exchanges recorded yet.</div>` : wallets.map(w => {
+            const pctLeft = Math.round((w.remainingForeign / w.foreignAmount) * 100);
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div class="flex items-start justify-between">
+                  <div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${w.foreignCurrency} Cash Wallet</span>
+                    <h3 class="text-xl font-extrabold text-slate-900 mt-1 tabular-nums">${formatCurr(w.remainingForeign, w.foreignCurrency)} <span class="text-xs font-medium text-slate-400">left</span></h3>
+                    <p class="text-xs text-slate-500">of ${formatCurr(w.foreignAmount, w.foreignCurrency)} exchanged for ${formatINR(toPaise(w.originalAmount))}</p>
+                  </div>
+                  <div class="text-right text-xs">
+                    <div class="text-slate-400">Cash Holder</div>
+                    <div class="font-bold text-slate-800">${getMemberName(trip, w.cashHolder)}</div>
+                  </div>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-full bg-emerald-500 rounded-full" style="width:${pctLeft}%"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-xl">
+                  <div>Effective Rate: <b>1 ${w.foreignCurrency} = ₹${w.effectiveInrPerForeign.toFixed(6)}</b></div>
+                  <div>Commission: <b>${formatINR(toPaise(w.commission || 0))}</b></div>
+                  <div>Date: <b>${w.date}</b></div>
+                  <div>Location: <b>${w.location || '—'}</b></div>
+                  <div class="col-span-2 pt-1 border-t border-slate-200">
+                    Ownership: ${Object.entries(w.ownershipAllocations || {}).filter(([,v]) => v > 0).map(([uid, v]) => `<b>${getMemberName(trip, uid)} (${v}%)</b>`).join(', ')}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    window.openExchangeModal = function() {
+      const trip = getActiveTrip();
+      const me = getActiveUser();
+      document.getElementById('exchangeForm').reset();
+      const opts = trip.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+      document.getElementById('exPerson').innerHTML = opts;
+      document.getElementById('exHolder').innerHTML = opts;
+      document.getElementById('exPerson').value = me.id;
+      document.getElementById('exHolder').value = me.id;
+      document.getElementById('exDate').value = new Date().toISOString().slice(0, 10);
+
+      document.getElementById('exOwnershipInputs').innerHTML = trip.members.map(m => `
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-medium text-slate-700">${m.name}</span>
+          <input type="number" min="0" max="100" data-ex-owner="${m.id}" value="${m.id === me.id ? 100 : 0}" class="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-right tabular-nums" />
+        </div>
+      `).join('');
+      updateExchangeRatePreview();
+      openModal('exchangeModal');
+    };
+
+    window.updateExchangeRatePreview = function() {
+      const orig = Number(document.getElementById('exOrigAmount').value) || 0;
+      const comm = Number(document.getElementById('exCommission').value) || 0;
+      const fAmt = Number(document.getElementById('exForeignAmount').value) || 0;
+      const fCurr = document.getElementById('exForeignCurr').value;
+      const el = document.getElementById('exRatePreview');
+      if (orig > 0 && fAmt > 0) {
+        const eff = (orig + comm) / fAmt;
+        el.textContent = `1 ${fCurr} = ₹${eff.toFixed(6)} (${(fAmt / (orig + comm)).toFixed(2)} ${fCurr}/₹)`;
+      } else {
+        el.textContent = '—';
+      }
+    };
+
+    window.handleExchangeSubmit = async function(ev) {
+      ev.preventDefault();
+      const trip = getActiveTrip();
+      const ownershipAllocations = {};
+      let sumPct = 0;
+      document.querySelectorAll('[data-ex-owner]').forEach(el => {
+        const v = Number(el.value || 0);
+        ownershipAllocations[el.dataset.exOwner] = v;
+        sumPct += v;
+      });
+      if (Math.abs(sumPct - 100) > 0.1) {
+        showToast(`Ownership allocation must total 100% (Currently ${sumPct}%)`, 'error');
+        return;
+      }
+
+      const ex = {
+        id: 'ex_' + Date.now(),
+        tripId: trip.id,
+        exchangedBy: document.getElementById('exPerson').value,
+        cashHolder: document.getElementById('exHolder').value,
+        originalCurrency: 'INR',
+        originalAmount: Number(document.getElementById('exOrigAmount').value),
+        commission: Number(document.getElementById('exCommission').value || 0),
+        foreignCurrency: document.getElementById('exForeignCurr').value,
+        foreignAmount: Number(document.getElementById('exForeignAmount').value),
+        date: document.getElementById('exDate').value,
+        location: document.getElementById('exLocation').value.trim(),
+        ownershipAllocations,
+        status: 'ACTIVE',
+        createdBy: getActiveUser().id,
+        createdAt: new Date().toISOString()
+      };
+      trip.currencyExchanges.unshift(ex);
+      logActivity(trip, 'EXCHANGE', `Exchanged ${formatINR(toPaise(ex.originalAmount))} → ${formatCurr(ex.foreignAmount, ex.foreignCurrency)}`);
+      await persistTripToCloud(trip);
+      closeModal('exchangeModal');
+      showToast('Currency exchange & cash wallet recorded!', 'success');
+      renderAll();
+    };
+
+    // =========================================================================
+    // 12. VIEW 4: MONEY TRANSFERS BETWEEN FRIENDS
+    // =========================================================================
+    function renderTransfersView(container) {
+      const trip = getActiveTrip();
+      const list = [...(trip.transfers || []), ...(trip.settlements || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Money Transfers Between Friends</h2>
+            <p class="text-xs text-slate-500">Direct friend-to-friend transfers and partial settlements. Never counted as trip expenses.</p>
+          </div>
+          <button onclick="openTransferModal()" class="inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm">
+            <i data-lucide="send" class="w-4 h-4"></i> Record Transfer
+          </button>
+        </div>
+
+        <div class="space-y-2.5">
+          ${list.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400 text-sm">No transfers recorded yet.</div>` : list.map(t => {
+            const isRev = t.status === 'REVERSED';
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between gap-3 ${isRev ? 'opacity-60' : ''}">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="arrow-right-left" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="text-sm font-bold text-slate-900 ${isRev ? 'line-through' : ''}">
+                      ${getMemberName(trip, t.senderId)} → ${getMemberName(trip, t.receiverId)}
+                      ${isRev ? '<span class="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-rose-100 text-rose-700">REVERSED</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-500">${(t.date || '').replace('T', ' ')} • ${t.method} ${t.txRef ? '• Ref: ' + t.txRef : ''}</div>
+                    ${t.notes ? `<div class="text-[11px] text-slate-400 mt-0.5">${t.notes}</div>` : ''}
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-base font-extrabold text-emerald-700 tabular-nums ${isRev ? 'line-through text-slate-400' : ''}">${formatINR(t.inrPaise)}</div>
+                  ${!isRev ? `<button onclick="reverseTransfer('${t.id}')" class="text-[11px] text-rose-600 hover:underline mt-1">Undo / Reverse</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    window.openTransferModal = function(fromId = null, toId = null, amountPaise = null, isSettlement = false) {
+      const trip = getActiveTrip();
+      document.getElementById('transferForm').reset();
+      document.getElementById('trIsSettlement').value = isSettlement ? 'true' : 'false';
+      document.getElementById('transferModalTitle').textContent = isSettlement ? 'Record Settlement Payment' : 'Record Money Transfer';
+
+      const opts = trip.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+      document.getElementById('trSender').innerHTML = opts;
+      document.getElementById('trReceiver').innerHTML = opts;
+
+      document.getElementById('trSender').value = fromId || getActiveUser().id;
+      document.getElementById('trReceiver').value = toId || (trip.members.find(m => m.id !== (fromId || getActiveUser().id))?.id || trip.members[0].id);
+      if (amountPaise) document.getElementById('trAmount').value = fromPaise(amountPaise).toFixed(2);
+
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      document.getElementById('trDate').value = now.toISOString().slice(0, 16);
+      openModal('transferModal');
+    };
+
+    window.handleTransferSubmit = async function(ev) {
+      ev.preventDefault();
+      const trip = getActiveTrip();
+      const senderId = document.getElementById('trSender').value;
+      const receiverId = document.getElementById('trReceiver').value;
+      if (senderId === receiverId) {
+        showToast('Sender and Receiver must be different friends.', 'error');
+        return;
+      }
+      const amt = Number(document.getElementById('trAmount').value);
+      const isSettle = document.getElementById('trIsSettlement').value === 'true';
+
+      const obj = {
+        id: (isSettle ? 'set_' : 'tr_') + Date.now(),
+        tripId: trip.id,
+        senderId,
+        receiverId,
+        amount: amt,
+        currency: 'INR',
+        inrPaise: toPaise(amt),
+        method: document.getElementById('trMethod').value,
+        date: document.getElementById('trDate').value,
+        txRef: document.getElementById('trRef').value.trim(),
+        notes: document.getElementById('trNotes').value.trim(),
+        status: 'ACTIVE',
+        createdBy: getActiveUser().id
+      };
+
+      if (isSettle) trip.settlements.unshift(obj);
+      else trip.transfers.unshift(obj);
+
+      logActivity(trip, isSettle ? 'SETTLEMENT' : 'TRANSFER', `${getMemberName(trip, senderId)} paid ${getMemberName(trip, receiverId)} ${formatINR(obj.inrPaise)} via ${obj.method}`);
+      await persistTripToCloud(trip);
+      closeModal('transferModal');
+      showToast('Payment recorded & balances updated!', 'success');
+      renderAll();
+    };
+
+    window.reverseTransfer = async function(id) {
+      const reason = await showConfirm('Reverse Transfer / Settlement?', 'This will mark the payment as REVERSED and restore the previous balance with an audit log.', true);
+      if (!reason) return;
+      const trip = getActiveTrip();
+      const item = trip.transfers.find(x => x.id === id) || trip.settlements.find(x => x.id === id);
+      if (!item) return;
+      item.status = 'REVERSED';
+      logActivity(trip, 'REVERSAL', `Reversed transfer ${formatINR(item.inrPaise)} (${reason})`);
+      await persistTripToCloud(trip);
+      showToast('Transfer reversed.', 'success');
+      renderAll();
+    };
+
+    // =========================================================================
+    // 13. VIEW 5: SETTLEMENT PLAN & PAYMENT INSTRUMENT RECONCILIATION
+    // =========================================================================
+    function renderSettlementsView(container) {
+      const trip = getActiveTrip();
+      const fin = computeTripFinancials(trip);
+
+      // Build Payment Instrument Reconciliation matrix
+      const instruments = ['Cash – INR', 'Cash – Foreign Currency', 'UPI', 'Credit Card', 'Debit Card', 'Forex Card', 'Bank Transfer', 'Other'];
+      const recon = {};
+      trip.members.forEach(m => {
+        recon[m.id] = { total: 0 };
+        instruments.forEach(i => recon[m.id][i] = 0);
+      });
+      fin.activeExpenses.forEach(e => {
+        const owner = e.cardDetails?.ownerId || e.paidBy;
+        if (recon[owner]) {
+          recon[owner][e.instrument] = (recon[owner][e.instrument] || 0) + e.inrPaise;
+          recon[owner].total += e.inrPaise;
+        }
+      });
+
+      container.innerHTML = `
+        <!-- Suggested Minimum-Transactions Settlement Plan -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Simplified Settlement Plan</h2>
+              <p class="text-xs text-slate-500">Minimum number of transactions required to bring all balances to ₹0.00</p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold ${fin.suggestedSettlements.length === 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
+              ${fin.suggestedSettlements.length === 0 ? 'All Settled!' : fin.suggestedSettlements.length + ' Pending'}
+            </span>
+          </div>
+
+          ${fin.suggestedSettlements.length === 0 ? `
+            <div class="p-6 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-emerald-800 text-sm font-semibold">
+              🎉 Everyone is completely settled up! All net balances are ₹0.00.
+            </div>
+          ` : `
+            <div class="space-y-2.5">
+              ${fin.suggestedSettlements.map(s => `
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="flex items-center gap-2 text-sm">
+                    <span class="font-bold text-rose-700">${s.fromName}</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400"></i>
+                    <span class="font-bold text-emerald-700">${s.toName}</span>
+                    <span class="ml-2 text-base font-extrabold text-slate-900 tabular-nums">${formatINR(s.amountPaise)}</span>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="openTransferModal('${s.fromId}','${s.toId}',${s.amountPaise},true)" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Mark as Paid</button>
+                    <button onclick="openTransferModal('${s.fromId}','${s.toId}',${Math.round(s.amountPaise/2)},true)" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100">Partial Settle</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+
+        <!-- Payment Instrument Reconciliation -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100">
+            <h2 class="text-base font-bold text-slate-900">Payment Instrument Reconciliation</h2>
+            <p class="text-xs text-slate-500">Breakdown by instrument owner across Cash, UPI, Credit/Debit/Forex Cards & Bank Transfers</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-3">Friend</th>
+                  ${instruments.map(i => `<th class="px-3 py-3 text-right whitespace-nowrap">${i}</th>`).join('')}
+                  <th class="px-4 py-3 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${trip.members.map(m => `
+                  <tr>
+                    <td class="px-4 py-3 font-bold text-slate-900">${m.name}</td>
+                    ${instruments.map(i => `<td class="px-3 py-3 text-right tabular-nums ${recon[m.id][i] > 0 ? 'font-semibold text-slate-800' : 'text-slate-300'}">${recon[m.id][i] > 0 ? formatINR(recon[m.id][i]) : '—'}</td>`).join('')}
+                    <td class="px-4 py-3 text-right font-extrabold tabular-nums text-blue-700">${formatINR(recon[m.id].total)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 14. VIEW 6: REPORTS, EXPORTS & BUILT-IN MANDATORY TEST SUITE (TESTS A–E)
+    // =========================================================================
+    function renderReportsView(container) {
+      const trip = getActiveTrip();
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Exports, Reports & Financial Verification</h2>
+            <p class="text-xs text-slate-500">Download Excel-compatible CSV reports, print PDF summaries, or run the built-in accounting test suite.</p>
+          </div>
+          <button onclick="window.print()" class="inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl">
+            <i data-lucide="printer" class="w-4 h-4"></i> Print / Save as PDF
+          </button>
+        </div>
+
+        <!-- CSV & Backup Exports -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          ${[
+            { id: 'expenses', title: 'Complete Expense Report', desc: 'All expenses, currencies, splits & instruments', icon: 'file-spreadsheet' },
+            { id: 'friends', title: 'Friend-wise Summary', desc: 'Paid, share, net balance & settlements', icon: 'users' },
+            { id: 'categories', title: 'Category-wise Report', desc: 'Total spend grouped by category', icon: 'pie-chart' },
+            { id: 'exchanges', title: 'Currency Exchange Report', desc: 'FX rates, commissions & wallet balances', icon: 'arrow-left-right' },
+            { id: 'settlements', title: 'Settlements & Transfers', desc: 'Full transfer and settlement history', icon: 'scale' },
+            { id: 'json', title: 'Full Trip JSON Backup', desc: 'Complete raw backup for recovery', icon: 'database' }
+          ].map(x => `
+            <button onclick="exportReport('${x.id}')" class="text-left bg-white hover:border-blue-400 rounded-2xl border border-slate-200 p-4 shadow-sm transition flex items-start gap-3">
+              <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <i data-lucide="${x.icon}" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-sm font-bold text-slate-900">${x.title}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${x.desc}</div>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+
+        <!-- Built-in Mandatory Financial Test Suite (Tests A–E) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="flask-conical" class="w-5 h-5 text-blue-600"></i> Mandatory Financial Test Suite (Tests A–E)
+              </h3>
+              <p class="text-xs text-slate-500">Executes live unit tests directly against TravelMate's real calculation & settlement engine.</p>
+            </div>
+            <button onclick="runMandatoryFinancialTests()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Run All Tests Now</button>
+          </div>
+          <div id="testSuiteResults" class="space-y-2 text-xs">
+            <div class="text-slate-400">Click "Run All Tests Now" to verify Tests A, B, C, D, and E.</div>
+          </div>
+        </div>
+      `;
+    }
+
+    window.exportReport = function(type) {
+      const trip = getActiveTrip();
+      const fin = computeTripFinancials(trip);
+      if (type === 'json') {
+        downloadFile(JSON.stringify(trip, null, 2), `${trip.inviteCode}_backup.json`, 'application/json');
+        showToast('Trip JSON backup downloaded!', 'success');
+        return;
+      }
+
+      let rows = [];
+      if (type === 'expenses') {
+        rows.push(['Date', 'Title', 'Category', 'Amount', 'Currency', 'INR Equivalent', 'Paid By', 'Added By', 'Instrument', 'Status']);
+        trip.expenses.forEach(e => rows.push([e.date, e.title, e.category, e.amount, e.currency, fromPaise(e.inrPaise).toFixed(2), getMemberName(trip, e.paidBy), getMemberName(trip, e.addedBy), e.instrument, e.status]));
+      } else if (type === 'friends') {
+        rows.push(['Friend', 'Role', 'Total Paid (INR)', 'Actual Share (INR)', 'Net Balance (INR)']);
+        Object.values(fin.ledger).forEach(r => rows.push([r.member.name, r.member.role, fromPaise(r.paidPaise).toFixed(2), fromPaise(r.sharePaise).toFixed(2), fromPaise(r.netBalancePaise).toFixed(2)]));
+      } else if (type === 'categories') {
+        const m = {};
+        fin.activeExpenses.forEach(e => m[e.category] = (m[e.category] || 0) + e.inrPaise);
+        rows.push(['Category', 'Total Spend (INR)']);
+        Object.entries(m).forEach(([k, v]) => rows.push([k, fromPaise(v).toFixed(2)]));
+      } else if (type === 'exchanges') {
+        rows.push(['Date', 'Exchanged By', 'Original INR', 'Foreign Currency', 'Foreign Received', 'Remaining Foreign', 'Location']);
+        Object.values(fin.wallets).forEach(w => rows.push([w.date, getMemberName(trip, w.exchangedBy), w.originalAmount, w.foreignCurrency, w.foreignAmount, w.remainingForeign, w.location]));
+      } else if (type === 'settlements') {
+        rows.push(['Date', 'Sender', 'Receiver', 'Amount (INR)', 'Method', 'Ref', 'Status']);
+        [...trip.transfers, ...trip.settlements].forEach(t => rows.push([t.date, getMemberName(trip, t.senderId), getMemberName(trip, t.receiverId), fromPaise(t.inrPaise).toFixed(2), t.method, t.txRef || '', t.status]));
+      }
+
+      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      downloadFile(csv, `${trip.inviteCode}_${type}_report.csv`, 'text/csv;charset=utf-8;');
+      showToast(`Exported ${type} CSV report!`, 'success');
+    };
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    window.runMandatoryFinancialTests = function() {
+      const mA = { id: 'A', name: 'Friend A', role: 'ADMIN' };
+      const mB = { id: 'B', name: 'Friend B', role: 'MEMBER' };
+      const results = [];
+
+      // Test A: Friend A pays ₹6,000 split equally A & B -> B owes A ₹3,000
+      const tripAB = {
+        members: [mA, mB], currencyExchanges: [], transfers: [], settlements: [],
+        expenses: [{
+          id: 'e1', amount: 6000, currency: 'INR', inrPaise: 600000, paidBy: 'A', instrument: 'UPI', status: 'ACTIVE',
+          splits: calculateSplits(600000, 'equal', ['A', 'B'], { A: true, B: true }).splits
+        }]
+      };
+      const finA = computeTripFinancials(tripAB);
+      const passA = finA.ledger.A.netBalancePaise === 300000 && finA.ledger.B.netBalancePaise === -300000;
+      results.push({ id: 'Test A', pass: passA, desc: 'Friend A pays ₹6,000 split equally A & B → B owes A ₹3,000.00', actual: `A: ${formatINR(finA.ledger.A.netBalancePaise)}, B: ${formatINR(finA.ledger.B.netBalancePaise)}` });
+
+      // Test B: Friend B pays ₹4,000 split equally A & B -> Combined: A receives ₹1,000 from B
+      tripAB.expenses.push({
+        id: 'e2', amount: 4000, currency: 'INR', inrPaise: 400000, paidBy: 'B', instrument: 'UPI', status: 'ACTIVE',
+        splits: calculateSplits(400000, 'equal', ['A', 'B'], { A: true, B: true }).splits
+      });
+      const finB = computeTripFinancials(tripAB);
+      const passB = finB.ledger.A.netBalancePaise === 100000 && finB.ledger.B.netBalancePaise === -100000 && finB.suggestedSettlements[0]?.amountPaise === 100000;
+      results.push({ id: 'Test B', pass: passB, desc: 'Combined with B paying ₹4,000 equally → A receives ₹1,000.00 from B', actual: `Suggested: ${finB.suggestedSettlements[0]?.fromName} → ${finB.suggestedSettlements[0]?.toName} ${formatINR(finB.suggestedSettlements[0]?.amountPaise || 0)}` });
+
+      // Test C: Friend A exchanges ₹10,000 into 3,000,000 VND -> NOT counted as trip expense
+      const tripCD = {
+        members: [mA, mB], expenses: [], transfers: [], settlements: [],
+        currencyExchanges: [{
+          id: 'w1', exchangedBy: 'A', cashHolder: 'A', originalAmount: 10000, commission: 0,
+          foreignCurrency: 'VND', foreignAmount: 3000000, ownershipAllocations: { A: 100, B: 0 }, status: 'ACTIVE'
+        }]
+      };
+      const finC = computeTripFinancials(tripCD);
+      const passC = finC.totalTripExpensesPaise === 0 && finC.wallets.w1.remainingForeign === 3000000;
+      results.push({ id: 'Test C', pass: passC, desc: 'A exchanges ₹10,000 → 3,000,000 VND → Total trip expenses remain ₹0.00', actual: `Trip Expenses: ${formatINR(finC.totalTripExpensesPaise)}, Wallet: ${formatCurr(finC.wallets.w1.remainingForeign, 'VND')}` });
+
+      // Test D: Friend A pays 500,000 VND from shared cash wallet -> counted once (₹1,666.67), wallet drops to 2,500,000 VND
+      const expInrPaise = toPaise(500000 * (10000 / 3000000)); // 166667 paise = ₹1,666.67
+      tripCD.expenses.push({
+        id: 'e3', amount: 500000, currency: 'VND', inrPaise: expInrPaise, paidBy: 'A',
+        instrument: 'Cash – Foreign Currency', walletId: 'w1', status: 'ACTIVE',
+        splits: calculateSplits(expInrPaise, 'equal', ['A', 'B'], { A: true, B: true }).splits
+      });
+      const finD = computeTripFinancials(tripCD);
+      const passD = finD.totalTripExpensesPaise === 166667 && finD.wallets.w1.remainingForeign === 2500000;
+      results.push({ id: 'Test D', pass: passD, desc: '500,000 VND expense from wallet → Counted once (₹1,666.67), wallet drops to 2,500,000 VND', actual: `Expenses: ${formatINR(finD.totalTripExpensesPaise)}, Wallet Left: ${formatCurr(finD.wallets.w1.remainingForeign, 'VND')}` });
+
+      // Test E: Friend B transfers ₹500 to Friend A -> reduces outstanding balance by exactly ₹500
+      tripAB.transfers.push({ id: 't1', senderId: 'B', receiverId: 'A', inrPaise: 50000, status: 'ACTIVE' });
+      const finE = computeTripFinancials(tripAB);
+      const passE = finE.ledger.A.netBalancePaise === 50000 && finE.ledger.B.netBalancePaise === -50000;
+      results.push({ id: 'Test E', pass: passE, desc: 'B transfers ₹500 to A → Outstanding balance reduces from ₹1,000.00 to ₹500.00', actual: `Remaining Net: A receives ${formatINR(finE.ledger.A.netBalancePaise)} from B` });
+
+      document.getElementById('testSuiteResults').innerHTML = results.map(r => `
+        <div class="p-3 rounded-xl border ${r.pass ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span class="font-extrabold ${r.pass ? 'text-emerald-700' : 'text-rose-700'}">[${r.pass ? 'PASS' : 'FAIL'}] ${r.id}:</span>
+            <span class="text-slate-800 font-medium">${r.desc}</span>
+          </div>
+          <span class="font-mono text-[11px] font-semibold text-slate-600">${r.actual}</span>
+        </div>
+      `).join('');
+    };
+
+    // =========================================================================
+    // 15. VIEW 7: TRIP SETTINGS, INVITES, PARTICIPANTS & CUSTOM CATEGORIES
+    // =========================================================================
+    function renderSettingsView(container) {
+      const trip = getActiveTrip();
+      const me = getActiveUser();
+      const isAdmin = me.role === 'ADMIN';
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?invite=${trip.inviteCode}`;
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Invite Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <h3 class="text-base font-bold text-slate-900">Share Trip Invitation</h3>
+            <p class="text-xs text-slate-500">Friends can join this trip using the code or shareable link below.</p>
+            <div class="flex items-center gap-2">
+              <div class="flex-1 bg-slate-100 rounded-xl px-3.5 py-2.5 font-mono text-sm font-extrabold text-blue-700 tracking-widest">${trip.inviteCode}</div>
+              <button onclick="copyText('${trip.inviteCode}')" class="px-3.5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy Code</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="text" readonly value="${inviteUrl}" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-600" />
+              <button onclick="copyText('${inviteUrl}')" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Copy Link</button>
+            </div>
+          </div>
+
+          <!-- Participants -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-slate-900">Participants (${trip.members.length})</h3>
+              ${!isAdmin ? '<span class="text-[11px] text-slate-400">Admin only to edit</span>' : ''}
+            </div>
+            <div class="space-y-2">
+              ${trip.members.map(m => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full ${m.color} text-white font-bold flex items-center justify-center">${m.initials}</span>
+                    <div>
+                      <div class="font-bold text-slate-800">${m.name}</div>
+                      <div class="text-[10px] text-slate-400">${m.email} • ${m.role}</div>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+            ${isAdmin ? `
+              <form onsubmit="handleAddParticipant(event)" class="flex gap-2 pt-2">
+                <input type="text" id="addFriendName" required placeholder="Friend's Name" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">Add Friend</button>
+              </form>
+            ` : ''}
+          </div>
+
+          <!-- Custom Categories -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 lg:col-span-2">
+            <h3 class="text-base font-bold text-slate-900">Expense Categories (${trip.categories.length})</h3>
+            <div class="flex flex-wrap gap-1.5">
+              ${trip.categories.map(c => `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">${c}</span>`).join('')}
+            </div>
+            ${isAdmin ? `
+              <form onsubmit="handleAddCategory(event)" class="flex gap-2 max-w-md pt-2">
+                <input type="text" id="newCatInput" required placeholder="Add custom category (e.g., SIM Cards)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Add</button>
+              </form>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    window.handleAddParticipant = async function(ev) {
+      ev.preventDefault();
+      const name = document.getElementById('addFriendName').value.trim();
+      if (!name) return;
+      const trip = getActiveTrip();
+      const colors = ['bg-amber-600', 'bg-rose-600', 'bg-cyan-600', 'bg-indigo-600'];
+      trip.members.push({
+        id: 'u_' + Date.now(),
+        name,
+        email: name.toLowerCase().replace(/\s+/g, '') + '@travelmate.app',
+        role: 'MEMBER',
+        initials: name.slice(0, 2).toUpperCase(),
+        color: colors[trip.members.length % colors.length]
+      });
+      logActivity(trip, 'MEMBER', `Added ${name} to the trip`);
+      await persistTripToCloud(trip);
+      showToast(`${name} added to trip!`, 'success');
+      renderAll();
+    };
+
+    window.handleAddCategory = async function(ev) {
+      ev.preventDefault();
+      const cat = document.getElementById('newCatInput').value.trim();
+      const trip = getActiveTrip();
+      if (!cat || trip.categories.includes(cat)) return;
+      trip.categories.push(cat);
+      await persistTripToCloud(trip);
+      showToast(`Category "${cat}" added!`, 'success');
+      renderAll();
+    };
+
+    window.handleCreateTrip = async function(ev) {
+      ev.preventDefault();
+      const me = getActiveUser();
+      const code = 'TM' + Math.floor(1000 + Math.random() * 9000);
+      const newTrip = {
+        id: 'trip_' + Date.now(),
+        name: document.getElementById('newTripName').value.trim(),
+        destination: document.getElementById('newTripDest').value.trim(),
+        startDate: document.getElementById('newTripStart').value,
+        endDate: document.getElementById('newTripEnd').value,
+        baseCurrency: document.getElementById('newTripCurrency').value,
+        description: document.getElementById('newTripDesc').value.trim(),
+        ownerId: me.id,
+        inviteCode: code,
+        status: 'Upcoming',
+        categories: [...DEFAULT_CATEGORIES],
+        members: [{ ...me, role: 'ADMIN' }],
+        currencyExchanges: [],
+        expenses: [],
+        transfers: [],
+        settlements: [],
+        activityLogs: [{ id: 'act_' + Date.now(), at: new Date().toISOString(), actor: me.name, type: 'TRIP', text: 'Created trip' }]
+      };
+      state.trips.push(newTrip);
+      state.activeTripId = newTrip.id;
+      await persistTripToCloud(newTrip);
+      closeModal('tripModal');
+      showToast(`Trip "${newTrip.name}" created! Invite Code: ${code}`, 'success');
+      renderAll();
+    };
+
+    window.handleJoinTrip = function() {
+      const code = document.getElementById('joinTripCodeInput').value.trim().toUpperCase();
+      const found = state.trips.find(t => t.inviteCode === code);
+      if (!found) {
+        showToast('No trip found with that invite code.', 'error');
+        return;
+      }
+      state.activeTripId = found.id;
+      closeModal('tripModal');
+      showToast(`Switched to "${found.name}"!`, 'success');
+      renderAll();
+    };
+
+    function renderNotifications() {
+      const trip = getActiveTrip();
+      document.getElementById('notificationsList').innerHTML = (trip.activityLogs || []).map(a => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+            <span class="font-bold text-blue-600">${a.type}</span>
+            <span>${a.at.slice(0, 16).replace('T', ' ')}</span>
+          </div>
+          <div class="text-slate-800"><b>${a.actor}</b>: ${a.text}</div>
+        </div>
+      `).join('');
+    }
+
+    // Auth handlers
+    window.handleGoogleSignIn = async function() {
+      if (!state.auth) {
+        showToast('Demo Mode active — Firebase Auth requires a configured Firebase project.', 'info');
+        return;
+      }
+      try {
+        await signInWithPopup(state.auth, new GoogleAuthProvider());
+        closeModal('authModal');
+        showToast('Signed in with Google!', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+
+    window.handleEmailAuth = async function(ev) {
+      ev.preventDefault();
+      if (!state.auth) {
+        showToast('Demo Mode active — switch users using the top-right dropdown.', 'info');
+        closeModal('authModal');
+        return;
+      }
+      const email = document.getElementById('authEmail').value;
+      const pass = document.getElementById('authPassword').value;
+      try {
+        await signInWithEmailAndPassword(state.auth, email, pass);
+        closeModal('authModal');
+        showToast('Signed in!', 'success');
+      } catch {
+        try {
+          await createUserWithEmailAndPassword(state.auth, email, pass);
+          closeModal('authModal');
+          showToast('Account created & signed in!', 'success');
+        } catch (err2) {
+          showToast(err2.message, 'error');
+        }
+      }
+    };
+
+    // Expose state & copyText globally for inline handlers
+    window.state = state;
+    window.copyText = copyText;
+    window.renderAll = renderAll;
+
+    // =========================================================================
+    // 16. INITIALIZE APPLICATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // Check ?invite=CODE query param
+      const params = new URLSearchParams(window.location.search);
+      const inv = params.get('invite');
+      if (inv) {
+        const match = state.trips.find(t => t.inviteCode === inv.toUpperCase());
+        if (match) state.activeTripId = match.id;
+      }
+      renderAll();
+      initFirebase();
+    });
+  </script>
+</body>
+</html>
