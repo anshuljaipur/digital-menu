@@ -346,6 +346,7 @@
 
         <div id="expWalletBox" class="panel brand hidden stack-s">
           <div><label class="label" for="expWalletId">Foreign cash source</label><select id="expWalletId" onchange="TM.onWalletSelect()" class="select"></select></div>
+          <div id="expWalletInfo" class="xs bold"></div>
           <div class="xs muted">The wallet balance is reduced and the cash owners are credited in proportion to what they put in.</div>
         </div>
 
@@ -541,7 +542,7 @@
     // =========================================================================
     // 1. FIREBASE CONFIGURATION: paste your Web App config here once
     // =========================================================================
-    const firebaseConfig = {
+	const firebaseConfig = {
 	  apiKey: "AIzaSyDhFAOItKajS9cp5FX1Ms1Y55taM0SE2fc",
 	  authDomain: "appdesk-f7c37.firebaseapp.com",
 	  projectId: "appdesk-f7c37",
@@ -609,6 +610,10 @@
     const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const jsArg = (s) => esc(JSON.stringify(String(s == null ? '' : s)));
     const nowLocalISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+    // Promise that fails after `ms` instead of hanging forever (e.g. Storage not enabled, no connection)
+    const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+    // Firestore queues writes locally and syncs later; don't freeze the UI waiting for the server, just report failures
+    const background = (p, label) => { Promise.resolve(p).catch((err) => showToast(`${label} failed: ${err.message}`, 'error')); };
     const badge = (text, cls = 'b-brand') => `<span class="badge ${cls}">${text}</span>`;
 
     function computeExactSplits(totalPaise, mode, participantIds, rawInputs = {}, fxRate = 1) {
@@ -843,7 +848,7 @@
           return;
         }
         const displayName = applyUserUI(user);
-        await setDoc(doc(db, 'users', user.uid), {
+        setDoc(doc(db, 'users', user.uid), {
           uid: user.uid, displayName, email: user.email || '', photoURL: user.photoURL || '', updatedAt: new Date().toISOString()
         }, { merge: true }).catch(() => {});
 
@@ -918,10 +923,10 @@
 
     async function logActivity(tripId, action, targetId, summary) {
       try {
-        await addDoc(collection(db, 'trips', tripId, 'activityLogs'), {
+        addDoc(collection(db, 'trips', tripId, 'activityLogs'), {
           tripId, action, actorId: currentUser.uid, actorName: currentUser.displayName || currentUser.email || 'Friend',
           targetId: targetId || '', summary, createdAt: new Date().toISOString()
-        });
+        }).catch(() => {});
       } catch (_) {}
     }
 
@@ -931,8 +936,9 @@
       const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       const path = `trips/${tripId}/${folder}/${recordId}/${safeName}`;
       const ref = storageRef(storage, path);
-      await uploadBytes(ref, file, { contentType: file.type, customMetadata: { uploadedBy: currentUser.uid } });
-      const url = await getDownloadURL(ref);
+      const stuck = 'Upload timed out. Check that Firebase Storage is enabled and its rules allow uploads, or save without attachments.';
+      await withTimeout(uploadBytes(ref, file, { contentType: file.type, customMetadata: { uploadedBy: currentUser.uid } }), 60000, stuck);
+      const url = await withTimeout(getDownloadURL(ref), 20000, stuck);
       return { name: file.name, path, url, type: file.type, uploadedBy: currentUser.uid, uploadedAt: new Date().toISOString() };
     }
 
@@ -975,6 +981,47 @@
       else if (state.view === 'expenses') main.innerHTML = renderExpensesView();
       else if (state.view === 'settle') main.innerHTML = renderSettleHub(ledger);
       else if (state.view === 'more') main.innerHTML = renderMoreHub(trip, ledger);
+    }
+
+    // Live cash position per currency, summed across all shared cash wallets
+    function currencyBalances() {
+      const map = {};
+      state.wallets.forEach((w) => {
+        const c = map[w.currency] || (map[w.currency] = { currency: w.currency, remaining: 0, received: 0, inrCost: 0, inrValue: 0 });
+        c.remaining += Number(w.balance || 0);
+        c.inrValue += Number(w.balance || 0) * Number(w.avgInrRate || 0);
+      });
+      state.exchanges.forEach((ex) => {
+        const c = map[ex.toCurrency];
+        if (c) { c.received += Number(ex.toAmount || 0); c.inrCost += Number(ex.fromAmount || 0); }
+      });
+      return Object.values(map).sort((a, b) => b.inrValue - a.inrValue);
+    }
+
+    function renderCashBalances(withAction) {
+      const rows = currencyBalances();
+      const action = withAction ? '<button type="button" onclick="TM.openExchangeModal()" class="btn btn-soft btn-sm no-print">Add exchange</button>' : '';
+      if (!rows.length) {
+        return `<div class="card stack-s"><div class="flex jb ai-c g8"><h2 class="card-title">Cash balance by currency</h2>${action}</div>
+          <div class="xs muted">No foreign cash yet. Record a currency exchange and the balance left in each currency will show here, updating as you spend.</div></div>`;
+      }
+      return `<div class="card stack-s">
+        <div class="flex jb ai-c g8"><div><h2 class="card-title">Cash balance by currency</h2><div class="xs muted">Updates live as cash is spent</div></div>${action}</div>
+        <div class="g2r">${rows.map((c) => {
+          const pct = c.received > 0 ? Math.max(0, Math.min(100, Math.round(c.remaining / c.received * 100))) : 0;
+          const spent = Math.max(0, c.received - c.remaining);
+          const avg = c.received > 0 ? c.inrCost / c.received : 0;
+          return `<div class="panel stack-s" style="gap:8px">
+            <div class="flex jb ai-c"><span class="badge b-brand">${esc(c.currency)}</span><span class="xs muted bold">${pct}% left</span></div>
+            <div class="xbold num" style="font-size:24px;letter-spacing:-.01em">${fmtCurr(c.remaining, c.currency)}</div>
+            <div class="bar"><i style="width:${pct}%"></i></div>
+            <div class="g2 xs num">
+              <div><span class="muted">Exchanged in</span><br><b>${fmtCurr(c.received, c.currency)}</b></div>
+              <div><span class="muted">Spent</span><br><b>${fmtCurr(spent, c.currency)}</b></div>
+              <div><span class="muted">Worth now</span><br><b>≈ ${fmtINR(toPaise(c.inrValue))}</b></div>
+              <div><span class="muted">Avg rate</span><br><b>₹${avg.toFixed(avg < 1 ? 5 : 2)}</b></div>
+            </div></div>`;
+        }).join('')}</div></div>`;
     }
 
     function renderSummaryView(trip, ledger) {
@@ -1027,6 +1074,8 @@
           ${kpi('Total settled', fmtINR(ledger.totalSettledPaise), 'pos')}
           ${kpi('Unsettled', fmtINR(ledger.totalUnsettledPaise))}
         </div>
+
+        ${renderCashBalances(true)}
 
         <div class="card stack-s">
           <div class="flex jb ai-c"><h2 class="card-title">Friends (${state.members.length})</h2>
@@ -1171,7 +1220,8 @@
       } else if (state.settleTab === 'exchange') {
         body = `
           <div class="flex jb ai-c g12"><p class="xs muted">Conversions are tracked separately from expenses so nothing is counted twice.</p>
-            <button type="button" onclick="TM.openExchangeModal()" class="btn btn-primary btn-sm shrink0">New exchange</button></div>
+            <button type="button" onclick="TM.openExchangeModal()" class="btn btn-primary btn-sm shrink0">Add exchange</button></div>
+          ${renderCashBalances(false)}
           <div class="g2r">
             ${!state.wallets.length ? '<div class="card empty" style="grid-column:1/-1">No foreign cash wallets yet.</div>' : state.wallets.map((w) => {
               const remInr = toPaise((w.balance || 0) * (w.avgInrRate || 0));
@@ -1307,7 +1357,7 @@
           uid: currentUser.uid, name: currentUser.displayName || currentUser.email?.split('@')[0] || 'Admin',
           email: currentUser.email || '', photoURL: currentUser.photoURL || '', role: 'admin', joinedAt: now
         });
-        await batch.commit();
+        await withTimeout(batch.commit(), 15000, 'Could not reach Firestore. Check the database exists and you are online.');
         await setDoc(doc(db, 'inviteCodes', code), { tripId: tripRef.id, createdBy: currentUser.uid, createdAt: now });
         await logActivity(tripRef.id, 'TRIP_CREATED', tripRef.id, `Created trip "${name}"`);
         setActiveTrip(tripRef.id);
@@ -1446,7 +1496,7 @@
         const oldWalletId = existing?.walletId || '';
         const oldDeduct = Number(existing?.walletDeduction || 0);
         if (walletId || oldWalletId) {
-          await runTransaction(db, async (tx) => {
+          await withTimeout(runTransaction(db, async (tx) => {
             const ids = [...new Set([walletId, oldWalletId].filter(Boolean))];
             const snaps = {};
             for (const id of ids) snaps[id] = await tx.get(doc(db, 'trips', trip.id, 'cashWallets', id));
@@ -1462,11 +1512,11 @@
             }
             Object.entries(bal).forEach(([id, b]) => tx.update(doc(db, 'trips', trip.id, 'cashWallets', id), { balance: round2(b), updatedAt: now }));
             tx.set(expRef, payload);
-          });
+          }), 20000, 'Could not reach the server. Expenses paid from a cash wallet need an internet connection.');
         } else {
-          await setDoc(expRef, payload);
+          background(setDoc(expRef, payload), 'Saving the expense');
         }
-        for (const f of formRemovedFiles) { if (f?.path) await deleteObject(storageRef(storage, f.path)).catch(() => {}); }
+        formRemovedFiles.forEach((f) => { if (f?.path) deleteObject(storageRef(storage, f.path)).catch(() => {}); });
         formRemovedFiles = [];
         await logActivity(trip.id, editId ? 'EXPENSE_EDITED' : 'EXPENSE_ADDED', expRef.id, `${editId ? 'Edited' : 'Added'} "${title}" (${fmtINR(inrPaise)})`);
         TM.closeModal('expenseModal');
@@ -1521,8 +1571,8 @@
           holderUid, ownershipShares, walletId: wRef.id, receiptFile, notes: '',
           createdBy: currentUser.uid, createdAt: now, updatedAt: now
         });
-        await batch.commit();
-        await logActivity(trip.id, 'EXCHANGE_RECORDED', exRef.id, `Exchanged ${fmtINR(toPaise(fromAmount))} → ${fmtCurr(toAmount, toCurrency)}`);
+        background(batch.commit(), 'Saving the exchange');
+        logActivity(trip.id, 'EXCHANGE_RECORDED', exRef.id, `Exchanged ${fmtINR(toPaise(fromAmount))} → ${fmtCurr(toAmount, toCurrency)}`);
         TM.closeModal('exchangeModal');
         showToast('Exchange and cash wallet saved.', 'success');
       } catch (err) { showToast('Exchange failed: ' + err.message, 'error'); }
@@ -1549,7 +1599,7 @@
         const fileInp = document.getElementById('trProofFile');
         let proofFile = null;
         if (fileInp.files?.[0]) proofFile = await uploadTripFile(trip.id, colName, recRef.id, fileInp.files[0]);
-        await setDoc(recRef, {
+        const writeP = setDoc(recRef, {
           id: recRef.id, tripId: trip.id, fromUid, toUid, amount, currency: 'INR', amountInr: amount, fxRate: 1,
           isPartial: mode === 'settlement', method: document.getElementById('trMethod').value,
           date: document.getElementById('trDate').value || nowLocalISO(),
@@ -1557,7 +1607,8 @@
           notes: document.getElementById('trNotes').value.trim(), status: 'completed',
           createdBy: currentUser.uid, createdAt: now, updatedAt: now
         });
-        await logActivity(trip.id, mode === 'settlement' ? 'SETTLEMENT' : 'TRANSFER', recRef.id, `${getMemberName(fromUid)} paid ${getMemberName(toUid)} ${fmtINR(toPaise(amount))}`);
+        background(writeP, 'Saving the payment');
+        logActivity(trip.id, mode === 'settlement' ? 'SETTLEMENT' : 'TRANSFER', recRef.id, `${getMemberName(fromUid)} paid ${getMemberName(toUid)} ${fmtINR(toPaise(amount))}`);
         TM.closeModal('transferModal');
         showToast('Payment recorded.', 'success');
       } catch (err) { showToast('Could not record the payment: ' + err.message, 'error'); }
@@ -1744,7 +1795,7 @@
           document.getElementById('expDate').value = nowLocalISO();
           formCategory = DEFAULT_CATEGORIES[2];
         }
-        TM.renderCatChips(); TM.renderSplitModes(); TM.onCurrencyChange(keepRate); TM.onInstrumentChange(); TM.renderFileQueue();
+        TM.renderCatChips(); TM.renderSplitModes(); TM.onCurrencyChange(keepRate); TM.onInstrumentChange(true); TM.renderFileQueue();
         TM.openModal('expenseModal');
       },
       renderCatChips() {
@@ -1779,8 +1830,14 @@
         else if (keepRate !== true || !rateEl.value) rateEl.value = DEFAULT_FX_RATES[curr] || 1;
         TM.recalcExpenseForm();
       },
-      onInstrumentChange() {
+      onInstrumentChange(skipAuto) {
         const inst = document.getElementById('expInstrument').value;
+        const walletSel = document.getElementById('expWalletId');
+        if (inst === FOREIGN_CASH && skipAuto !== true && !walletSel.value && state.wallets.length) {
+          const cur = document.getElementById('expCurrency').value;
+          const w = state.wallets.find((x) => x.currency === cur && Number(x.balance) > 0) || state.wallets.find((x) => Number(x.balance) > 0);
+          if (w) { walletSel.value = w.id; TM.onWalletSelect(); }
+        }
         document.getElementById('expWalletBox').classList.toggle('hidden', inst !== FOREIGN_CASH);
         document.getElementById('expCardBox').classList.toggle('hidden', !CARD_INSTRUMENTS.includes(inst));
         TM.recalcExpenseForm();
@@ -1797,6 +1854,22 @@
       recalcExpenseForm() {
         document.getElementById('expInrPreview').textContent = fmtINR(getFormTotalInrPaise());
         renderSplitUI();
+        TM.updateWalletInfo();
+      },
+      updateWalletInfo() {
+        const el = document.getElementById('expWalletInfo');
+        if (!el) return;
+        const w = state.wallets.find((x) => x.id === document.getElementById('expWalletId').value);
+        if (document.getElementById('expInstrument').value !== FOREIGN_CASH || !w) { el.textContent = ''; return; }
+        const editId = document.getElementById('expEditId').value;
+        const old = editId ? state.expenses.find((x) => x.id === editId) : null;
+        const refund = old && old.walletId === w.id ? Number(old.walletDeduction || 0) : 0;
+        const avail = Number(w.balance || 0) + refund;
+        const after = avail - (parseFloat(document.getElementById('expAmount').value) || 0);
+        const mismatch = w.currency !== document.getElementById('expCurrency').value;
+        el.textContent = mismatch ? `This wallet holds ${w.currency}. Set the expense currency to ${w.currency}.`
+          : `Available ${fmtCurr(avail, w.currency)} → left after this expense ${fmtCurr(after, w.currency)}${after < 0 ? ' (not enough cash)' : ''}`;
+        el.className = 'xs bold ' + ((mismatch || after < 0) ? 'neg' : 'pos');
       },
       queueExpenseFiles(inp) { Array.from(inp.files || []).forEach((f) => formQueuedFiles.push(f)); inp.value = ''; TM.renderFileQueue(); },
       renderFileQueue() {
