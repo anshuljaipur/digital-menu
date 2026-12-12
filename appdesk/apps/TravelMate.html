@@ -228,7 +228,7 @@
 
       <div id="configWarningCard" class="panel warn hidden sm stack-s">
         <b>Firebase setup needed</b>
-        <p>Open <code>index.html</code> and paste your Firebase web app keys into <code>FIREBASE_CONFIG</code> near the top of the script, then reload. You can find them in Firebase Console → Project settings → Your apps.</p>
+        <p>Open <code>index.html</code> and paste your Firebase web app keys into <code>firebaseConfig</code> near the top of the script, then reload. You can find them in Firebase Console → Project settings → Your apps.</p>
       </div>
 
       <div id="authInviteBanner" class="panel brand hidden sm center">
@@ -541,14 +541,14 @@
     // =========================================================================
     // 1. FIREBASE CONFIGURATION: paste your Web App config here once
     // =========================================================================
-  const firebaseConfig = {
-    apiKey: "AIzaSyDhFAOItKajS9cp5FX1Ms1Y55taM0SE2fc",
-    authDomain: "appdesk-f7c37.firebaseapp.com",
-    projectId: "appdesk-f7c37",
-    storageBucket: "appdesk-f7c37.firebasestorage.app",
-    messagingSenderId: "673192272445",
-    appId: "1:673192272445:web:97d85a574776fe11930054"
-  };
+    const firebaseConfig = {
+	  apiKey: "AIzaSyDhFAOItKajS9cp5FX1Ms1Y55taM0SE2fc",
+	  authDomain: "appdesk-f7c37.firebaseapp.com",
+	  projectId: "appdesk-f7c37",
+	  storageBucket: "appdesk-f7c37.firebasestorage.app",
+	  messagingSenderId: "673192272445",
+	  appId: "1:673192272445:web:97d85a574776fe11930054"
+	};
 
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
     import {
@@ -769,15 +769,15 @@
     }
 
     function isConfigReady() {
-      return !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId
-        && !FIREBASE_CONFIG.apiKey.includes('YOUR_FIREBASE') && !FIREBASE_CONFIG.projectId.includes('your-project-id'));
+      return !!(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId
+        && !firebaseConfig.apiKey.includes('YOUR_FIREBASE') && !firebaseConfig.projectId.includes('your-project-id'));
     }
 
     // Every sign-in action goes through this so a missing/failed Firebase setup shows a clear message
     function requireAuth() {
       if (auth) return true;
       document.getElementById('configWarningCard').classList.remove('hidden');
-      showToast('Firebase is not set up yet. Add your keys to FIREBASE_CONFIG in index.html.', 'error');
+      showToast('Firebase is not set up yet. Add your keys to firebaseConfig in index.html.', 'error');
       return false;
     }
 
@@ -813,7 +813,7 @@
         return;
       }
       try {
-        app = initializeApp(FIREBASE_CONFIG);
+        app = initializeApp(firebaseConfig);
         auth = getAuth(app);
         try {
           db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
@@ -824,7 +824,7 @@
         showToast('Firebase failed to start: ' + err.message, 'error');
         return;
       }
-      document.getElementById('authProjectBadge').textContent = `Project: ${FIREBASE_CONFIG.projectId}`;
+      document.getElementById('authProjectBadge').textContent = `Project: ${firebaseConfig.projectId}`;
       getRedirectResult(auth).catch((err) => showToast(authMsg(err), 'error'));
 
       onAuthStateChanged(auth, async (user) => {
