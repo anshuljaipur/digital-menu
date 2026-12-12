@@ -55,6 +55,8 @@
       backdrop-filter: blur(2px); z-index: 60; display: flex;
       align-items: flex-end; justify-content: center;
     }
+    /* Tailwind's "hidden" must beat the display:flex above */
+    .modal-backdrop.hidden { display: none; }
     @media (min-width: 768px) {
       .modal-backdrop { align-items: center; padding: 20px; }
     }
@@ -72,6 +74,7 @@
       .no-print { display: none !important; }
       body { background: #ffffff !important; color: #000000 !important; font-size: 10.5pt; padding: 0 !important; }
       main { padding: 0 !important; margin: 0 !important; max-width: 100% !important; }
+      #appShell > div { padding-left: 0 !important; }
       .print-break-avoid { break-inside: avoid; }
     }
   </style>
@@ -87,7 +90,7 @@
         <p class="text-xs text-slate-500">Shared Trip Expense Manager • Real-Time Cloud Sync</p>
       </div>
 
-      <!-- Shown automatically if FIREBASE_CONFIG still has placeholder values -->
+      <!-- Shown automatically if FIREBASE_CONFIG is empty / still has placeholder values -->
       <div id="configWarningCard" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
         <div class="font-extrabold text-sm flex items-center gap-1.5">⚙️ Firebase Config Required</div>
         <p>Open <code class="font-mono bg-white px-1.5 py-0.5 rounded border border-amber-200">index.html</code> and paste your Firebase Web App credentials into <code class="font-mono bg-white px-1.5 py-0.5 rounded border border-amber-200">const FIREBASE_CONFIG</code> at the top of the script block, then reload.</p>
@@ -128,7 +131,7 @@
   <!-- ==================== 2. MAIN CLOUD APP SHELL ==================== -->
   <div id="appShell" class="hidden pb-24 lg:pb-8">
 
-    <!-- Desktop Sidebar (>= 900px / lg) -->
+    <!-- Desktop Sidebar (>= 1024px / lg) -->
     <aside class="no-print hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 bg-white border-r border-slate-200 z-40">
       <div class="p-4 border-b border-slate-100 flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-emerald-500 text-white flex items-center justify-center font-extrabold text-lg shadow-sm">₹</div>
@@ -599,7 +602,7 @@
     // =========================================================================
     // 1. EMBEDDED FIREBASE CONFIGURATION (Paste your Web App config once here)
     // =========================================================================
-const firebaseConfig = {
+    const firebaseConfig = {
   apiKey: "AIzaSyDhFAOItKajS9cp5FX1Ms1Y55taM0SE2fc",
   authDomain: "appdesk-f7c37.firebaseapp.com",
   projectId: "appdesk-f7c37",
@@ -616,7 +619,7 @@ const firebaseConfig = {
     import {
       initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
       collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot,
-      query, where, writeBatch, runTransaction, arrayUnion, serverTimestamp
+      query, where, writeBatch, runTransaction, arrayUnion, arrayRemove, serverTimestamp
     } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
     import {
       getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject
@@ -643,6 +646,7 @@ const firebaseConfig = {
       'Debit Card', 'Credit Card', 'Forex Card', 'Bank Transfer', 'Other'
     ];
     const CARD_INSTRUMENTS = ['Debit Card', 'Credit Card', 'Forex Card'];
+    const FOREIGN_CASH = 'Cash – Foreign Currency';
     const SPLIT_MODES = [
       { id: 'equal', label: 'Equal' },
       { id: 'unequal', label: 'Unequal' },
@@ -652,9 +656,12 @@ const firebaseConfig = {
       { id: 'single', label: '1 Person' },
       { id: 'exclude', label: 'Exclude' }
     ];
+    const INPUT_MODES = ['unequal', 'custom', 'percentage', 'shares'];
 
-    const toPaise = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : Math.round(n * 100); };
+    // Rounds safely (avoids 1.005 * 100 = 100.49999 style float errors)
+    const toPaise = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : Math.round(parseFloat((n * 100).toPrecision(12))); };
     const fromPaise = (p) => Math.round(p) / 100;
+    const round2 = (n) => Math.round(parseFloat((Number(n) * 100).toPrecision(12))) / 100;
     const fmtINR = (paise) => {
       const neg = paise < 0;
       const abs = Math.abs(Math.round(paise)) / 100;
@@ -665,7 +672,9 @@ const firebaseConfig = {
       const dec = (curr === 'VND' || curr === 'JPY') ? 0 : 2;
       return sym + Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     };
-    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    // Safe JS string literal for use inside a double-quoted HTML onclick="" attribute
+    const jsArg = (s) => esc(JSON.stringify(String(s == null ? '' : s)));
     const nowLocalISO = () => {
       const d = new Date();
       d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -743,18 +752,20 @@ const firebaseConfig = {
         const inrP = toPaise(e.amountInr);
         totalExpensesPaise += inrP;
 
+        let credited = false;
         if (e.walletId) {
           const w = (wallets || []).find((x) => x.id === e.walletId);
           if (w && w.ownershipShares) {
-            const ownerIds = Object.keys(w.ownershipShares).filter((u) => w.ownershipShares[u] > 0);
-            const ownerCredits = computeExactSplits(inrP, 'percentage', ownerIds, w.ownershipShares).shares;
-            Object.entries(ownerCredits).forEach(([u, p]) => { paidMap[u] = (paidMap[u] || 0) + p; });
-          } else {
-            paidMap[e.paidBy] = (paidMap[e.paidBy] || 0) + inrP;
+            const ownerIds = Object.keys(w.ownershipShares).filter((u) => Number(w.ownershipShares[u]) > 0);
+            // 'shares' (proportional weights) so 33.33/33.33/33.34 style splits never drop money
+            const calc = computeExactSplits(inrP, 'shares', ownerIds, w.ownershipShares);
+            if (calc.valid) {
+              Object.entries(calc.shares).forEach(([u, p]) => { paidMap[u] = (paidMap[u] || 0) + p; });
+              credited = true;
+            }
           }
-        } else {
-          paidMap[e.paidBy] = (paidMap[e.paidBy] || 0) + inrP;
         }
+        if (!credited) paidMap[e.paidBy] = (paidMap[e.paidBy] || 0) + inrP;
 
         Object.entries(e.shares || {}).forEach(([u, val]) => {
           shareMap[u] = (shareMap[u] || 0) + toPaise(val);
@@ -769,9 +780,12 @@ const firebaseConfig = {
         transferNet[t.toUid] = (transferNet[t.toUid] || 0) - p;
       });
 
-      (members || []).forEach((m) => {
-        const net = (paidMap[m.uid] || 0) - (shareMap[m.uid] || 0) + (transferNet[m.uid] || 0);
-        netMap[m.uid] = net;
+      // Include anyone referenced by data even if no longer a member, so money never vanishes
+      const uidSet = new Set((members || []).map((m) => m.uid));
+      [paidMap, shareMap, transferNet].forEach((m) => Object.keys(m).forEach((u) => uidSet.add(u)));
+      uidSet.forEach((uid) => {
+        const net = (paidMap[uid] || 0) - (shareMap[uid] || 0) + (transferNet[uid] || 0);
+        netMap[uid] = net;
         if (net > 0) totalUnsettledPaise += net;
       });
 
@@ -804,6 +818,9 @@ const firebaseConfig = {
     let currentUser = null;
     let unsubTrips = null;
     let unsubTripSubs = [];
+    let subscribedTripId = null;
+    let wantedTripId = '';
+    let signupPromise = null;
 
     const state = {
       view: 'summary',          // summary | expenses | settle | more
@@ -820,26 +837,59 @@ const firebaseConfig = {
       categories: [],
       activityLogs: [],
       correctionRequests: [],
+      filtersOpen: false,
       filters: { q: '', from: '', to: '', cat: '', paidBy: '', addedBy: '', curr: '', inst: '', status: 'active', sort: 'date_desc' }
     };
 
     let formCategory = DEFAULT_CATEGORIES[2];
     let formSplitMode = 'equal';
     let formSplitIds = [];
-    let formSplitInputs = {};
+    let formSplitInputs = { unequal: {}, custom: {}, percentage: {}, shares: {} };
     let formQueuedFiles = [];
     let formExistingFiles = [];
+    let formRemovedFiles = [];
     let isSubmitting = false;
 
-    const getActiveTrip = () => state.trips.find((t) => t.id === state.activeTripId) || state.trips[0] || null;
+    const curInputs = () => formSplitInputs[formSplitMode] || (formSplitInputs[formSplitMode] = {});
+    const getActiveTrip = () => state.trips.find((t) => t.id === state.activeTripId) || (wantedTripId ? null : state.trips[0] || null);
     const getMember = (uid) => state.members.find((m) => m.uid === uid);
     const getMemberName = (uid) => (getMember(uid)?.name) || 'Friend';
     const isTripAdmin = () => getMember(currentUser?.uid)?.role === 'admin';
-    const getAllCategories = () => [...DEFAULT_CATEGORIES, ...state.categories.map((c) => c.name).filter((n) => !DEFAULT_CATEGORIES.includes(n))];
+    const getAllCategories = () => [...DEFAULT_CATEGORIES, ...state.categories.map((c) => c.name).filter((n) => n && !DEFAULT_CATEGORIES.includes(n))];
+
+    function resetState() {
+      state.trips = []; state.activeTripId = ''; state.members = []; state.expenses = [];
+      state.exchanges = []; state.wallets = []; state.transfers = []; state.settlements = [];
+      state.categories = []; state.activityLogs = []; state.correctionRequests = [];
+      subscribedTripId = null; wantedTripId = '';
+    }
 
     function isConfigReady() {
       return !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId
         && !FIREBASE_CONFIG.apiKey.includes('YOUR_FIREBASE') && !FIREBASE_CONFIG.projectId.includes('your-project-id'));
+    }
+
+    function authMsg(err) {
+      const map = {
+        'auth/invalid-credential': 'Incorrect email or password.',
+        'auth/wrong-password': 'Incorrect email or password.',
+        'auth/user-not-found': 'No account found with this email.',
+        'auth/email-already-in-use': 'An account with this email already exists. Try Sign In.',
+        'auth/weak-password': 'Password must be at least 6 characters.',
+        'auth/invalid-email': 'Please enter a valid email address.',
+        'auth/missing-password': 'Please enter your password.',
+        'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
+        'auth/network-request-failed': 'Network error. Check your connection.'
+      };
+      return map[err?.code] || err?.message || 'Authentication failed.';
+    }
+
+    function applyUserUI(user) {
+      const displayName = user.displayName || user.email?.split('@')[0] || 'Traveler';
+      document.getElementById('sidebarUserName').textContent = displayName;
+      document.getElementById('sidebarUserEmail').textContent = user.email || '';
+      document.getElementById('headerAvatarBtn').textContent = displayName.slice(0, 2).toUpperCase();
+      return displayName;
     }
 
     function bootFirebase() {
@@ -863,12 +913,15 @@ const firebaseConfig = {
       }
       storage = getStorage(app);
       document.getElementById('authProjectBadge').textContent = `Project: ${FIREBASE_CONFIG.projectId}`;
-      getRedirectResult(auth).catch((err) => showToast(err.message, 'error'));
+      getRedirectResult(auth).catch((err) => showToast(authMsg(err), 'error'));
 
       onAuthStateChanged(auth, async (user) => {
+        // If this fired because of a brand-new email sign-up, wait until the display name is saved
+        if (signupPromise) { try { await signupPromise; } catch (_) {} }
         currentUser = user;
         if (!user) {
           detachAllListeners();
+          resetState();
           document.getElementById('authScreen').classList.remove('hidden');
           document.getElementById('appShell').classList.add('hidden');
           const pending = sessionStorage.getItem('tm_pending_join');
@@ -879,7 +932,7 @@ const firebaseConfig = {
           return;
         }
 
-        const displayName = user.displayName || user.email?.split('@')[0] || 'Traveler';
+        const displayName = applyUserUI(user);
         await setDoc(doc(db, 'users', user.uid), {
           uid: user.uid,
           displayName,
@@ -888,9 +941,6 @@ const firebaseConfig = {
           updatedAt: new Date().toISOString()
         }, { merge: true }).catch(() => {});
 
-        document.getElementById('sidebarUserName').textContent = displayName;
-        document.getElementById('sidebarUserEmail').textContent = user.email || '';
-        document.getElementById('headerAvatarBtn').textContent = displayName.slice(0, 2).toUpperCase();
         document.getElementById('authScreen').classList.add('hidden');
         document.getElementById('appShell').classList.remove('hidden');
 
@@ -921,12 +971,15 @@ const firebaseConfig = {
       unsubTrips = onSnapshot(q, (snap) => {
         state.trips = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
           .sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
-        if (state.trips.length && !state.trips.some((t) => t.id === state.activeTripId)) {
-          state.activeTripId = state.trips[0].id;
-        } else if (!state.trips.length) {
-          state.activeTripId = '';
+
+        if (wantedTripId && state.trips.some((t) => t.id === wantedTripId)) {
+          state.activeTripId = wantedTripId;
+          wantedTripId = '';
+        } else if (!wantedTripId && !state.trips.some((t) => t.id === state.activeTripId)) {
+          state.activeTripId = state.trips[0]?.id || '';
         }
-        subscribeActiveTripCollections();
+        // Only re-attach the heavy per-trip listeners when the active trip actually changed
+        if (subscribedTripId !== state.activeTripId) subscribeActiveTripCollections();
         renderAll();
       }, (err) => showToast('Trips sync error: ' + err.message, 'error'));
     }
@@ -934,13 +987,11 @@ const firebaseConfig = {
     function subscribeActiveTripCollections() {
       detachTripSubListeners();
       const tid = state.activeTripId;
-      if (!tid) {
-        state.members = []; state.expenses = []; state.exchanges = []; state.wallets = [];
-        state.transfers = []; state.settlements = []; state.categories = [];
-        state.activityLogs = []; state.correctionRequests = [];
-        renderAll();
-        return;
-      }
+      subscribedTripId = tid;
+      state.members = []; state.expenses = []; state.exchanges = []; state.wallets = [];
+      state.transfers = []; state.settlements = []; state.categories = [];
+      state.activityLogs = []; state.correctionRequests = [];
+      if (!tid) { renderAll(); return; }
 
       const sub = (colName, key, sortFn) => {
         const u = onSnapshot(collection(db, 'trips', tid, colName), (snap) => {
@@ -952,7 +1003,7 @@ const firebaseConfig = {
         unsubTripSubs.push(u);
       };
 
-      sub('members', 'members', (a, b) => (a.role === 'admin' ? -1 : 1));
+      sub('members', 'members', (a, b) => ((a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1)) || String(a.name || '').localeCompare(String(b.name || '')));
       sub('expenses', 'expenses', (a, b) => String(b.date || '').localeCompare(String(a.date || '')));
       sub('currencyExchanges', 'exchanges', (a, b) => String(b.date || '').localeCompare(String(a.date || '')));
       sub('cashWallets', 'wallets');
@@ -961,6 +1012,13 @@ const firebaseConfig = {
       sub('categories', 'categories');
       sub('activityLogs', 'activityLogs', (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
       sub('correctionRequests', 'correctionRequests', (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      renderAll();
+    }
+
+    function setActiveTrip(id) {
+      state.activeTripId = id;
+      wantedTripId = id;
+      subscribeActiveTripCollections();
     }
 
     async function logActivity(tripId, action, targetId, summary) {
@@ -979,6 +1037,7 @@ const firebaseConfig = {
 
     async function uploadTripFile(tripId, folder, recordId, file) {
       if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name} exceeds 10MB limit.`);
+      if (!(file.type.startsWith('image/') || file.type === 'application/pdf')) throw new Error(`${file.name}: only images and PDFs are allowed.`);
       const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       const path = `trips/${tripId}/${folder}/${recordId}/${safeName}`;
       const ref = storageRef(storage, path);
@@ -993,12 +1052,19 @@ const firebaseConfig = {
     // =========================================================================
     // 5. RENDERING ENGINE (MOBILE-FIRST, ZERO CHARTS)
     // =========================================================================
-    function renderAll() {
-      const trip = getActiveTrip();
+    function renderTripSwitcher() {
       const ts = document.getElementById('tripSwitcher');
-      ts.innerHTML = state.trips.length
+      const html = state.trips.length
         ? state.trips.map((t) => `<option value="${esc(t.id)}"${t.id === state.activeTripId ? ' selected' : ''}>${esc(t.name)}</option>`).join('')
         : '<option value="">No Trips Yet</option>';
+      if (ts.dataset.sig !== html) { ts.innerHTML = html; ts.dataset.sig = html; }
+      if (state.activeTripId && ts.value !== state.activeTripId) ts.value = state.activeTripId;
+    }
+
+    function renderAll() {
+      if (!currentUser) return;
+      const trip = getActiveTrip();
+      renderTripSwitcher();
 
       document.querySelectorAll('.nav-btn').forEach((b) => {
         const act = b.getAttribute('data-nav') === state.view;
@@ -1010,7 +1076,19 @@ const firebaseConfig = {
       });
 
       const main = document.getElementById('appMain');
+
+      // Never rebuild the page while the user is typing in it (would steal focus / wipe input)
+      const ae = document.activeElement;
+      if (ae && main.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
+        if (state.view === 'expenses') refreshExpenseList();
+        return;
+      }
+
       if (!trip) {
+        if (wantedTripId) {
+          main.innerHTML = '<div class="bg-white rounded-3xl border border-slate-200 p-8 text-center text-sm text-slate-500 max-w-md mx-auto mt-8">Loading trip…</div>';
+          return;
+        }
         main.innerHTML = `
           <div class="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-4 max-w-md mx-auto mt-8">
             <div class="text-4xl">✈️</div>
@@ -1046,7 +1124,6 @@ const firebaseConfig = {
           <div class="text-base sm:text-lg font-extrabold tabular mt-0.5 ${cls}">${val}</div>
         </div>`;
 
-      // Category, Currency, Instrument breakdowns
       const catMap = {}, currMap = {}, instMap = {};
       active.forEach((e) => {
         const p = toPaise(e.amountInr);
@@ -1093,7 +1170,7 @@ const firebaseConfig = {
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="font-extrabold text-sm text-slate-900">Friends Balance (${state.members.length})</h2>
-            <button type="button" onclick="TM.navigate('settle')" class="text-xs font-bold text-blue-600">Settle Up →</button>
+            <button type="button" onclick="TM.navigate('settle')" class="text-xs font-bold text-blue-600 no-print">Settle Up →</button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             ${state.members.map((m) => {
@@ -1154,9 +1231,9 @@ const firebaseConfig = {
         </div>`;
     }
 
-    function renderExpensesView() {
+    function filteredExpenses() {
       const f = state.filters;
-      const list = state.expenses.filter((e) => {
+      return state.expenses.filter((e) => {
         if (f.status && e.status !== f.status) return false;
         if (f.cat && e.category !== f.cat) return false;
         if (f.paidBy && e.paidBy !== f.paidBy) return false;
@@ -1176,7 +1253,41 @@ const firebaseConfig = {
         if (f.sort === 'amt_asc') return (a.amountInr || 0) - (b.amountInr || 0);
         return String(b.date || '').localeCompare(String(a.date || ''));
       });
+    }
 
+    function renderExpenseListHTML() {
+      const list = filteredExpenses();
+      if (!list.length) return '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No expenses found.</div>';
+      return `
+        <div class="space-y-2.5">
+          ${list.map((e) => `
+            <div onclick="TM.openExpenseDetail(${jsArg(e.id)})" class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm hover:border-blue-300 cursor-pointer transition ${e.status === 'reversed' ? 'opacity-60' : ''}">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">${esc(e.category)}</span>
+                    ${e.status === 'reversed' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">Reversed</span>' : ''}
+                    ${(e.invoiceFiles?.length) ? `<span class="text-[11px]">📎 ${e.invoiceFiles.length}</span>` : ''}
+                  </div>
+                  <div class="font-bold text-sm sm:text-base text-slate-900 mt-1 truncate">${esc(e.title)}</div>
+                  <div class="text-xs text-slate-500 mt-0.5">Paid by <b>${esc(getMemberName(e.paidBy))}</b> • ${esc(e.paymentInstrument)} • ${esc((e.date || '').slice(0, 10))}</div>
+                </div>
+                <div class="text-right shrink-0 tabular">
+                  <div class="text-base font-extrabold text-slate-900">${fmtINR(toPaise(e.amountInr))}</div>
+                  ${e.currency !== 'INR' ? `<div class="text-[11px] font-semibold text-slate-500">${fmtCurr(e.amount, e.currency)}</div>` : ''}
+                </div>
+              </div>
+            </div>`).join('')}
+        </div>`;
+    }
+
+    function refreshExpenseList() {
+      const el = document.getElementById('expList');
+      if (el) el.innerHTML = renderExpenseListHTML();
+    }
+
+    function renderExpensesView() {
+      const f = state.filters;
       return `
         <div class="space-y-3">
           <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2.5">
@@ -1189,7 +1300,7 @@ const firebaseConfig = {
                 <option value="amt_asc"${f.sort === 'amt_asc' ? ' selected' : ''}>Lowest ₹</option>
               </select>
             </div>
-            <details class="text-xs">
+            <details class="text-xs"${state.filtersOpen ? ' open' : ''} ontoggle="TM.setFiltersOpen(this.open)">
               <summary class="font-bold text-blue-700 cursor-pointer select-none">Filters (Date, Category, Paid By, Added By, Currency, Instrument)</summary>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
                 <select onchange="TM.setFilter('cat', this.value)" class="px-2 py-2 rounded-lg border border-slate-300 bg-white">
@@ -1223,28 +1334,7 @@ const firebaseConfig = {
               </div>
             </details>
           </div>
-
-          ${!list.length ? '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No expenses found.</div>' : `
-            <div class="space-y-2.5">
-              ${list.map((e) => `
-                <div onclick="TM.openExpenseDetail('${esc(e.id)}')" class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm hover:border-blue-300 cursor-pointer transition ${e.status === 'reversed' ? 'opacity-60' : ''}">
-                  <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">${esc(e.category)}</span>
-                        ${e.status === 'reversed' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">Reversed</span>' : ''}
-                        ${(e.invoiceFiles?.length) ? `<span class="text-[11px]">📎 ${e.invoiceFiles.length}</span>` : ''}
-                      </div>
-                      <div class="font-bold text-sm sm:text-base text-slate-900 mt-1 truncate">${esc(e.title)}</div>
-                      <div class="text-xs text-slate-500 mt-0.5">Paid by <b>${esc(getMemberName(e.paidBy))}</b> • ${esc(e.paymentInstrument)} • ${esc((e.date || '').slice(0, 10))}</div>
-                    </div>
-                    <div class="text-right shrink-0 tabular">
-                      <div class="text-base font-extrabold text-slate-900">${fmtINR(toPaise(e.amountInr))}</div>
-                      ${e.currency !== 'INR' ? `<div class="text-[11px] font-semibold text-slate-500">${fmtCurr(e.amount, e.currency)}</div>` : ''}
-                    </div>
-                  </div>
-                </div>`).join('')}
-            </div>`}
+          <div id="expList">${renderExpenseListHTML()}</div>
         </div>`;
     }
 
@@ -1268,7 +1358,7 @@ const firebaseConfig = {
                     <div class="text-sm"><b class="text-red-600">${esc(getMemberName(p.fromUid))}</b> pays <b class="text-emerald-700">${esc(getMemberName(p.toUid))}</b></div>
                     <div class="flex items-center gap-2">
                       <span class="text-base font-extrabold tabular text-slate-900">${fmtINR(p.paise)}</span>
-                      <button type="button" onclick="TM.openTransferModal('${esc(p.fromUid)}','${esc(p.toUid)}',${fromPaise(p.paise)},'settlement')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs">Mark Paid</button>
+                      <button type="button" onclick="TM.openTransferModal(${jsArg(p.fromUid)},${jsArg(p.toUid)},${fromPaise(p.paise)},'settlement')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs no-print">Mark Paid</button>
                     </div>
                   </div>`).join('')}</div>`}
           </div>
@@ -1309,7 +1399,7 @@ const firebaseConfig = {
                   </div>
                   <div class="text-right text-xs">
                     <div class="font-semibold tabular">Fee: ${fmtINR(toPaise(ex.commission || 0))}</div>
-                    ${ex.receiptFile ? `<button type="button" onclick="TM.openLightbox('Exchange Receipt', '${esc(ex.receiptFile.url)}')" class="text-blue-600 font-bold">Receipt</button>` : ''}
+                    ${ex.receiptFile ? `<button type="button" onclick="TM.openLightbox('Exchange Receipt', ${jsArg(ex.receiptFile.url)})" class="text-blue-600 font-bold">Receipt</button>` : ''}
                   </div>
                 </div>`).join('')}</div>`}
           </div>`;
@@ -1351,7 +1441,7 @@ const firebaseConfig = {
 
       return `
         <div class="space-y-4">
-          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 no-print">
             ${tabs.map(([id, label]) => `<button type="button" onclick="TM.setSettleTab('${id}')" class="chip shrink-0 ${state.settleTab === id ? 'active' : ''}">${label}</button>`).join('')}
           </div>
           ${body}
@@ -1367,11 +1457,11 @@ const firebaseConfig = {
             <div class="text-xs sm:text-sm">
               <div class="font-bold">${esc(getMemberName(t.fromUid))} → ${esc(getMemberName(t.toUid))}</div>
               <div class="text-xs text-slate-500">${esc(t.method || 'UPI')} • ${esc((t.date || t.createdAt || '').slice(0, 10))}${t.reference ? ' • Ref: ' + esc(t.reference) : ''}</div>
-              ${t.proofFile ? `<button type="button" onclick="TM.openLightbox('Payment Proof', '${esc(t.proofFile.url)}')" class="text-[11px] font-bold text-blue-600">View Proof</button>` : ''}
+              ${t.proofFile ? `<button type="button" onclick="TM.openLightbox('Payment Proof', ${jsArg(t.proofFile.url)})" class="text-[11px] font-bold text-blue-600">View Proof</button>` : ''}
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span class="font-extrabold tabular text-emerald-700">${fmtINR(toPaise(t.amountInr))}</span>
-              ${canUndo ? `<button type="button" onclick="TM.reversePayment('${colName}','${esc(t.id)}')" class="px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold text-[11px]">Undo</button>` : (t.status === 'reversed' ? '<span class="text-[11px] font-bold text-red-600">Reversed</span>' : '')}
+              ${canUndo ? `<button type="button" onclick="TM.reversePayment('${colName}',${jsArg(t.id)})" class="px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold text-[11px]">Undo</button>` : (t.status === 'reversed' ? '<span class="text-[11px] font-bold text-red-600">Reversed</span>' : '')}
             </div>
           </div>`;
       }).join('')}</div>`;
@@ -1407,7 +1497,7 @@ const firebaseConfig = {
               ${state.members.map((m) => `
                 <div class="py-2 flex items-center justify-between text-sm">
                   <div><b>${esc(m.name)}</b> <span class="text-xs text-slate-500">(${esc(m.role)})</span></div>
-                  ${admin && m.uid !== trip.ownerId ? `<button type="button" onclick="TM.removeMember('${esc(m.uid)}')" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 font-bold text-xs">Remove</button>` : ''}
+                  ${admin && m.uid !== trip.ownerId ? `<button type="button" onclick="TM.removeMember(${jsArg(m.uid)})" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 font-bold text-xs">Remove</button>` : ''}
                 </div>`).join('')}
             </div>
           </div>
@@ -1429,10 +1519,10 @@ const firebaseConfig = {
               ${pendingCorr.map((c) => `
                 <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1.5">
                   <div class="font-bold">${esc(c.expenseTitle || 'Expense')} — by ${esc(c.requestedByName)}</div>
-                  <div class="text-slate-700">${esc(c.reason)} ${c.proposedAmount ? `(Proposed: ₹${c.proposedAmount})` : ''}</div>
+                  <div class="text-slate-700">${esc(c.reason)} ${c.proposedAmount ? `(Proposed: ₹${esc(c.proposedAmount)})` : ''}</div>
                   ${admin ? `<div class="flex gap-2 pt-1">
-                    <button type="button" onclick="TM.resolveCorrection('${esc(c.id)}','approved')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Approve</button>
-                    <button type="button" onclick="TM.resolveCorrection('${esc(c.id)}','rejected')" class="px-3 py-1 rounded-lg bg-red-600 text-white font-bold">Reject</button>
+                    <button type="button" onclick="TM.resolveCorrection(${jsArg(c.id)},'approved')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Approve</button>
+                    <button type="button" onclick="TM.resolveCorrection(${jsArg(c.id)},'rejected')" class="px-3 py-1 rounded-lg bg-red-600 text-white font-bold">Reject</button>
                   </div>` : ''}
                 </div>`).join('')}
             </div>` : ''}
@@ -1488,22 +1578,33 @@ const firebaseConfig = {
       if (isSubmitting) return;
       const name = document.getElementById('ntName').value.trim();
       const dest = document.getElementById('ntDest').value.trim();
+      const startDate = document.getElementById('ntStart').value;
+      const endDate = document.getElementById('ntEnd').value;
       if (!name || !dest) { showToast('Enter trip name and destination.', 'error'); return; }
+      if (!startDate || !endDate) { showToast('Choose start and end dates.', 'error'); return; }
+      if (endDate < startDate) { showToast('End date cannot be before start date.', 'error'); return; }
       isSubmitting = true;
       const btn = document.getElementById('btnCreateTrip');
       btn.disabled = true;
 
       try {
         const tripRef = doc(collection(db, 'trips'));
-        const code = (name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'TRIP') + Math.floor(100 + Math.random() * 900);
+        const base = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'TRIP';
+        // Make sure the invite code isn't already taken by another trip
+        let code = '';
+        for (let i = 0; i < 8; i++) {
+          const candidate = base + Math.floor(100 + Math.random() * 900);
+          const exists = await getDoc(doc(db, 'inviteCodes', candidate)).then((s) => s.exists()).catch(() => false);
+          if (!exists) { code = candidate; break; }
+        }
+        if (!code) code = base + Date.now().toString().slice(-5);
         const now = new Date().toISOString();
 
         // Step 1 (writeBatch): create trips/{tripId} + trips/{tripId}/members/{uid} (role: admin)
         const batch = writeBatch(db);
         batch.set(tripRef, {
           name, destination: dest,
-          startDate: document.getElementById('ntStart').value,
-          endDate: document.getElementById('ntEnd').value,
+          startDate, endDate,
           baseCurrency: 'INR',
           description: document.getElementById('ntDesc').value.trim(),
           ownerId: currentUser.uid,
@@ -1531,7 +1632,7 @@ const firebaseConfig = {
         });
         await logActivity(tripRef.id, 'TRIP_CREATED', tripRef.id, `Created trip "${name}"`);
 
-        state.activeTripId = tripRef.id;
+        setActiveTrip(tripRef.id);
         TM.closeModal('tripModal');
         showToast(`Trip created! Code: ${code}`, 'success');
       } catch (err) {
@@ -1551,6 +1652,18 @@ const firebaseConfig = {
         const { tripId } = invSnap.data();
         const now = new Date().toISOString();
 
+        // Already a member? Just switch to it (never overwrite an existing role such as admin)
+        let already = state.trips.some((t) => t.id === tripId);
+        if (!already) {
+          try { already = (await getDoc(doc(db, 'trips', tripId, 'members', currentUser.uid))).exists(); } catch (_) {}
+        }
+        if (already) {
+          setActiveTrip(tripId);
+          TM.closeModal('tripModal');
+          showToast('You are already in this trip.', 'info');
+          return;
+        }
+
         // Step 2 (writeBatch): update ONLY memberIds + updatedAt, and create member doc
         const batch = writeBatch(db);
         batch.update(doc(db, 'trips', tripId), {
@@ -1568,7 +1681,7 @@ const firebaseConfig = {
         await batch.commit();
 
         await logActivity(tripId, 'MEMBER_JOINED', currentUser.uid, `${currentUser.displayName || 'A friend'} joined the trip`);
-        state.activeTripId = tripId;
+        setActiveTrip(tripId);
         TM.closeModal('tripModal');
         showToast('Joined trip successfully!', 'success');
       } catch (err) {
@@ -1589,10 +1702,23 @@ const firebaseConfig = {
       return toPaise(amt * getFormFxRate());
     }
 
+    // INR per 1 unit of entered currency, taking any "actual INR debited" override into account
+    function getFormEffectiveRate() {
+      const amt = parseFloat(document.getElementById('expAmount').value) || 0;
+      return amt > 0 ? getFormTotalInrPaise() / 100 / amt : getFormFxRate();
+    }
+
     async function submitExpenseForm() {
       if (isSubmitting) return;
       const trip = getActiveTrip();
       if (!trip) return;
+
+      const editId = document.getElementById('expEditId').value;
+      const existing = editId ? state.expenses.find((x) => x.id === editId) : null;
+      if (editId && !existing) { showToast('This expense no longer exists.', 'error'); return; }
+      if (existing && existing.status === 'reversed') { showToast('Reversed expenses cannot be edited.', 'error'); return; }
+      if (existing && !(isTripAdmin() || existing.createdBy === currentUser.uid)) { showToast('You cannot edit this expense.', 'error'); return; }
+      if (formCategory === 'Currency Exchange') { showToast('Currency exchange is not an expense. Use Exchange & Settle.', 'error'); return; }
 
       const title = document.getElementById('expTitle').value.trim();
       const amount = parseFloat(document.getElementById('expAmount').value);
@@ -1603,15 +1729,19 @@ const firebaseConfig = {
         return;
       }
 
-      const splitCalc = computeExactSplits(inrPaise, formSplitMode, formSplitIds, formSplitInputs, getFormFxRate());
+      const splitCalc = computeExactSplits(inrPaise, formSplitMode, formSplitIds, curInputs(), getFormEffectiveRate());
       if (!splitCalc.valid) { showToast('Split invalid: ' + splitCalc.msg, 'error'); return; }
 
       const sharesFloat = {};
       Object.entries(splitCalc.shares).forEach(([u, p]) => { sharesFloat[u] = fromPaise(p); });
 
       const instrument = document.getElementById('expInstrument').value;
-      const walletId = instrument === 'Cash – Foreign Currency' ? document.getElementById('expWalletId').value : '';
-      const editId = document.getElementById('expEditId').value;
+      const walletId = instrument === FOREIGN_CASH ? document.getElementById('expWalletId').value : '';
+      if (walletId) {
+        const w = state.wallets.find((x) => x.id === walletId);
+        if (!w) { showToast('Cash wallet not found.', 'error'); return; }
+        if (w.currency !== currency) { showToast(`This wallet holds ${w.currency}. Set the expense currency to ${w.currency}.`, 'error'); return; }
+      }
 
       let cardDetails = null;
       if (CARD_INSTRUMENTS.includes(instrument)) {
@@ -1648,7 +1778,10 @@ const firebaseConfig = {
         }
 
         const now = new Date().toISOString();
-        const existing = editId ? state.expenses.find((x) => x.id === editId) : null;
+        const rawInputs = {};
+        if (INPUT_MODES.includes(formSplitMode)) {
+          formSplitIds.forEach((u) => { const v = curInputs()[u]; if (v !== undefined && v !== '') rawInputs[u] = v; });
+        }
         const payload = {
           id: expRef.id,
           tripId: trip.id,
@@ -1666,6 +1799,7 @@ const firebaseConfig = {
           walletId,
           walletDeduction: walletId ? amount : 0,
           splitType: formSplitMode,
+          splitInputs: rawInputs,
           splitParticipants: Object.keys(sharesFloat),
           shares: sharesFloat,
           merchant: document.getElementById('expMerchant').value.trim(),
@@ -1680,19 +1814,36 @@ const firebaseConfig = {
           updatedAt: now
         };
 
-        if (!editId && walletId) {
+        const oldWalletId = existing?.walletId || '';
+        const oldDeduct = Number(existing?.walletDeduction || 0);
+        if (walletId || oldWalletId) {
+          // Atomically refund the old wallet deduction (on edit) and apply the new one
           await runTransaction(db, async (tx) => {
-            const wRef = doc(db, 'trips', trip.id, 'cashWallets', walletId);
-            const wSnap = await tx.get(wRef);
-            if (!wSnap.exists()) throw new Error('Cash wallet not found.');
-            const curBal = Number(wSnap.data().balance || 0);
-            if (curBal < amount) throw new Error(`Insufficient wallet balance (${fmtCurr(curBal, currency)} left).`);
-            tx.update(wRef, { balance: curBal - amount, updatedAt: now });
+            const ids = [...new Set([walletId, oldWalletId].filter(Boolean))];
+            const snaps = {};
+            for (const id of ids) snaps[id] = await tx.get(doc(db, 'trips', trip.id, 'cashWallets', id));
+            const bal = {};
+            ids.forEach((id) => {
+              if (!snaps[id].exists()) { if (id === walletId) throw new Error('Cash wallet not found.'); return; }
+              bal[id] = Number(snaps[id].data().balance || 0);
+            });
+            if (oldWalletId && bal[oldWalletId] !== undefined) bal[oldWalletId] += oldDeduct;
+            if (walletId) {
+              if (bal[walletId] < amount) throw new Error(`Insufficient wallet balance (${fmtCurr(bal[walletId], currency)} available).`);
+              bal[walletId] -= amount;
+            }
+            Object.entries(bal).forEach(([id, b]) => tx.update(doc(db, 'trips', trip.id, 'cashWallets', id), { balance: round2(b), updatedAt: now }));
             tx.set(expRef, payload);
           });
         } else {
           await setDoc(expRef, payload);
         }
+
+        // Only now (after a successful save) delete files the user removed during editing
+        for (const f of formRemovedFiles) {
+          if (f?.path) await deleteObject(storageRef(storage, f.path)).catch(() => {});
+        }
+        formRemovedFiles = [];
 
         await logActivity(trip.id, editId ? 'EXPENSE_EDITED' : 'EXPENSE_ADDED', expRef.id, `${editId ? 'Edited' : 'Added'} "${title}" (${fmtINR(inrPaise)})`);
         TM.closeModal('expenseModal');
@@ -1715,14 +1866,17 @@ const firebaseConfig = {
       const commission = parseFloat(document.getElementById('fxCommission').value) || 0;
       const toCurrency = document.getElementById('fxToCurrency').value;
       if (!fromAmount || !toAmount || fromAmount <= 0 || toAmount <= 0) { showToast('Enter valid exchange amounts.', 'error'); return; }
+      if (commission < 0) { showToast('Commission cannot be negative.', 'error'); return; }
 
       const ownershipShares = {};
-      let sumPct = 0;
+      let sumPct = 0, negative = false;
       document.querySelectorAll('.fx-own-inp').forEach((inp) => {
         const v = parseFloat(inp.value) || 0;
+        if (v < 0) negative = true;
         ownershipShares[inp.getAttribute('data-uid')] = v;
         sumPct += v;
       });
+      if (negative) { showToast('Ownership percentages cannot be negative.', 'error'); return; }
       if (Math.abs(sumPct - 100) > 0.1) { showToast('Ownership percentages must total 100%.', 'error'); return; }
 
       isSubmitting = true;
@@ -1762,7 +1916,7 @@ const firebaseConfig = {
           effectiveRate,
           commission,
           location: document.getElementById('fxLocation').value.trim(),
-          date: document.getElementById('fxDate').value,
+          date: document.getElementById('fxDate').value || nowLocalISO().slice(0, 10),
           holderUid,
           ownershipShares,
           walletId: wRef.id,
@@ -1849,7 +2003,7 @@ const firebaseConfig = {
       inner.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-bold text-white ${type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900'}`;
       box.classList.remove('hidden');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+      toastTimer = setTimeout(() => box.classList.add('hidden'), type === 'error' ? 4500 : 3000);
     }
 
     function confirmDialog(title, message) {
@@ -1869,45 +2023,87 @@ const firebaseConfig = {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = filename;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
 
-    function renderSplitUI() {
+    function copyText(text) {
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+        return ok;
+      };
+      if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text).then(() => true).catch(() => fallback());
+      return Promise.resolve(fallback());
+    }
+
+    function updateSplitBadge() {
       const totalP = getFormTotalInrPaise();
-      const calc = computeExactSplits(totalP, formSplitMode, formSplitIds, formSplitInputs, getFormFxRate());
+      const calc = computeExactSplits(totalP, formSplitMode, formSplitIds, curInputs(), getFormEffectiveRate());
       const badge = document.getElementById('splitValidationBadge');
       badge.textContent = calc.msg;
       badge.className = `text-[11px] font-bold px-2 py-0.5 rounded-full ${calc.valid ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`;
+      return calc;
+    }
+
+    function renderSplitUI() {
+      if (formSplitMode === 'shares') {
+        formSplitIds.forEach((u) => { if (curInputs()[u] === undefined) curInputs()[u] = 1; });
+      }
+      const calc = updateSplitBadge();
+      const inputs = curInputs();
 
       const currSym = CURRENCY_SYMBOLS[document.getElementById('expCurrency').value] || '';
       document.getElementById('splitParticipantsUI').innerHTML = state.members.map((m) => {
         const checked = formSplitIds.includes(m.uid);
+        const val = inputs[m.uid] === undefined ? '' : inputs[m.uid];
+        const uidArg = jsArg(m.uid);
         let right = `<span class="text-xs font-extrabold tabular text-slate-800">${checked ? fmtINR(calc.shares[m.uid] || 0) : '₹0.00'}</span>`;
         if (checked && (formSplitMode === 'unequal' || formSplitMode === 'custom')) {
-          right = `<input type="number" step="0.01" value="${esc(formSplitInputs[m.uid] || '')}" oninput="TM.setSplitInput('${esc(m.uid)}', this.value)" placeholder="${esc(currSym)}" class="w-24 px-2 py-1 rounded-lg border border-blue-300 text-right text-xs font-bold tabular bg-white" />`;
+          right = `<input type="number" step="0.01" value="${esc(val)}" oninput="TM.setSplitInput(${uidArg}, this.value)" placeholder="${esc(currSym)}" class="w-24 px-2 py-1 rounded-lg border border-blue-300 text-right text-xs font-bold tabular bg-white" />`;
         } else if (checked && formSplitMode === 'percentage') {
-          right = `<input type="number" step="0.1" value="${esc(formSplitInputs[m.uid] || '')}" oninput="TM.setSplitInput('${esc(m.uid)}', this.value)" placeholder="%" class="w-20 px-2 py-1 rounded-lg border border-blue-300 text-right text-xs font-bold tabular bg-white" />`;
+          right = `<input type="number" step="0.1" value="${esc(val)}" oninput="TM.setSplitInput(${uidArg}, this.value)" placeholder="%" class="w-20 px-2 py-1 rounded-lg border border-blue-300 text-right text-xs font-bold tabular bg-white" />`;
         } else if (checked && formSplitMode === 'shares') {
-          right = `<input type="number" step="0.5" value="${esc(formSplitInputs[m.uid] || 1)}" oninput="TM.setSplitInput('${esc(m.uid)}', this.value)" placeholder="1x" class="w-20 px-2 py-1 rounded-lg border border-blue-300 text-right text-xs font-bold tabular bg-white" />`;
+          right = `<input type="number" step="0.5" min="0" value="${esc(val)}" oninput="TM.setSplitInput(${uidArg}, this.value)" placeholder="1x" class="w-20 px-2 py-1 rounded-lg border border-blue-300 text-right text-xs font-bold tabular bg-white" />`;
         }
         return `<div class="flex items-center justify-between gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200">
           <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer flex-1">
-            <input type="${formSplitMode === 'single' ? 'radio' : 'checkbox'}" name="spPick" ${checked ? 'checked' : ''} onchange="TM.toggleSplitMember('${esc(m.uid)}')" class="rounded text-blue-600" />
+            <input type="${formSplitMode === 'single' ? 'radio' : 'checkbox'}" name="spPick" ${checked ? 'checked' : ''} onchange="TM.toggleSplitMember(${uidArg})" class="rounded text-blue-600" />
             ${esc(m.name)}
           </label>${right}</div>`;
       }).join('');
     }
 
+    // Wraps async controller actions so failures always show a toast instead of silently dying
+    const guard = (fn) => async (...args) => {
+      try { return await fn(...args); } catch (err) { showToast(err?.message || 'Something went wrong.', 'error'); }
+    };
+    const blurActive = () => { try { document.activeElement?.blur?.(); } catch (_) {} };
+
     window.TM = {
-      navigate(v) { state.view = v; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
-      setSettleTab(t) { state.settleTab = t; renderAll(); },
-      setMoreTab(t) { state.moreTab = t; renderAll(); },
+      navigate(v) { blurActive(); state.view = v; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+      setSettleTab(t) { blurActive(); state.settleTab = t; renderAll(); },
+      setMoreTab(t) { blurActive(); state.moreTab = t; renderAll(); },
       openModal(id) { document.getElementById(id).classList.remove('hidden'); },
       closeModal(id) { document.getElementById(id).classList.add('hidden'); },
-      setFilter(k, v) { state.filters[k] = v; renderAll(); },
-      resetFilters() { state.filters = { q: '', from: '', to: '', cat: '', paidBy: '', addedBy: '', curr: '', inst: '', status: 'active', sort: 'date_desc' }; renderAll(); },
+      setFiltersOpen(v) { state.filtersOpen = !!v; },
+      setFilter(k, v) { state.filters[k] = v; refreshExpenseList(); },
+      resetFilters() {
+        blurActive();
+        state.filters = { q: '', from: '', to: '', cat: '', paidBy: '', addedBy: '', curr: '', inst: '', status: 'active', sort: 'date_desc' };
+        renderAll();
+      },
       openLightbox(title, url) {
+        if (!/^https:\/\//i.test(String(url || ''))) return;
+        let isPdf = false;
+        try { isPdf = /\.pdf(\?|$)/i.test(decodeURIComponent(url)); } catch (_) {}
+        if (isPdf) { window.open(url, '_blank', 'noopener'); return; }
         document.getElementById('lightboxTitle').textContent = title;
         document.getElementById('lightboxImg').src = url;
         document.getElementById('lightboxDownload').href = url;
@@ -1916,15 +2112,12 @@ const firebaseConfig = {
       async signOut() {
         if (await confirmDialog('Sign Out', 'Sign out of TravelMate on this device?')) await signOut(auth);
       },
-      copyInviteLink() {
+      async copyInviteLink() {
         const trip = getActiveTrip();
         if (!trip) return;
         const url = `${location.origin}${location.pathname}?join=${trip.inviteCode}`;
-        const ta = document.createElement('textarea');
-        ta.value = url; document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); showToast(`Invite link copied (${trip.inviteCode})`, 'success'); }
-        catch (_) { showToast(`Invite Code: ${trip.inviteCode}`, 'info'); }
-        document.body.removeChild(ta);
+        const ok = await copyText(url);
+        showToast(ok ? `Invite link copied (${trip.inviteCode})` : `Invite Code: ${trip.inviteCode}`, ok ? 'success' : 'info');
       },
       shareWhatsApp() {
         const trip = getActiveTrip();
@@ -1934,19 +2127,24 @@ const firebaseConfig = {
         window.open(`https://wa.me/?text=${msg}`, '_blank', 'noopener');
       },
       openTripModal() {
+        document.getElementById('newTripForm').reset();
+        document.getElementById('joinTripCode').value = '';
         document.getElementById('ntStart').value = nowLocalISO().slice(0, 10);
         document.getElementById('ntEnd').value = nowLocalISO().slice(0, 10);
         TM.openModal('tripModal');
       },
       createNewTrip,
-      joinTripByCode() { joinTripByCodeInternal(document.getElementById('joinTripCode').value); },
+      joinTripByCode: guard(async () => { await joinTripByCodeInternal(document.getElementById('joinTripCode').value); }),
 
       openExpenseModal(editId = '') {
         if (!getActiveTrip()) { showToast('Create or join a trip first.', 'info'); return; }
+        if (!state.members.length) { showToast('Trip is still loading. Try again in a moment.', 'info'); return; }
         document.getElementById('expenseForm').reset();
         document.getElementById('expEditId').value = editId;
-        formQueuedFiles = []; formExistingFiles = []; formSplitInputs = {};
+        formQueuedFiles = []; formExistingFiles = []; formRemovedFiles = [];
+        formSplitInputs = { unequal: {}, custom: {}, percentage: {}, shares: {} };
         formSplitIds = state.members.map((m) => m.uid);
+        formSplitMode = 'equal';
 
         const mOpts = state.members.map((m) => `<option value="${esc(m.uid)}">${esc(m.name)}</option>`).join('');
         document.getElementById('expPaidBy').innerHTML = mOpts;
@@ -1958,45 +2156,62 @@ const firebaseConfig = {
         document.getElementById('expWalletId').innerHTML = '<option value="">Personal Foreign Cash</option>' +
           state.wallets.map((w) => `<option value="${esc(w.id)}">${esc(w.currency)} Wallet (${fmtCurr(w.balance, w.currency)} left)</option>`).join('');
 
-        if (editId) {
-          const e = state.expenses.find((x) => x.id === editId);
-          if (e) {
-            document.getElementById('expModalTitle').textContent = 'Edit Expense';
-            document.getElementById('expAmount').value = e.amount;
-            document.getElementById('expCurrency').value = e.currency;
-            document.getElementById('expFxRate').value = e.fxRate || 1;
-            document.getElementById('expTitle').value = e.title;
-            document.getElementById('expDate').value = e.date || nowLocalISO();
-            document.getElementById('expPaidBy').value = e.paidBy;
-            document.getElementById('expInstrument').value = e.paymentInstrument;
-            document.getElementById('expMethod').value = e.paymentMethod || '';
-            document.getElementById('expMerchant').value = e.merchant || '';
-            document.getElementById('expInvoiceNo').value = e.invoiceNumber || '';
-            document.getElementById('expLocation').value = e.location || '';
-            document.getElementById('expNotes').value = e.notes || '';
-            formCategory = e.category;
-            formSplitMode = e.splitType || 'equal';
-            formSplitIds = Object.keys(e.shares || {});
-            Object.entries(e.shares || {}).forEach(([u, v]) => { formSplitInputs[u] = v; });
-            formExistingFiles = [...(e.invoiceFiles || [])];
+        let keepRate = false;
+        const e = editId ? state.expenses.find((x) => x.id === editId) : null;
+        if (e) {
+          document.getElementById('expModalTitle').textContent = 'Edit Expense';
+          document.getElementById('expAmount').value = e.amount;
+          document.getElementById('expCurrency').value = e.currency;
+          document.getElementById('expFxRate').value = e.fxRate || 1;
+          keepRate = true;
+          document.getElementById('expTitle').value = e.title;
+          document.getElementById('expDate').value = e.date || nowLocalISO();
+          document.getElementById('expPaidBy').value = e.paidBy;
+          document.getElementById('expInstrument').value = e.paymentInstrument;
+          document.getElementById('expWalletId').value = e.walletId || '';
+          document.getElementById('expMethod').value = e.paymentMethod || '';
+          document.getElementById('expMerchant').value = e.merchant || '';
+          document.getElementById('expInvoiceNo').value = e.invoiceNumber || '';
+          document.getElementById('expLocation').value = e.location || '';
+          document.getElementById('expNotes').value = e.notes || '';
+          if (e.cardDetails) {
+            const c = e.cardDetails;
+            document.getElementById('cardOwner').value = c.cardOwner || e.paidBy;
+            document.getElementById('cardName').value = c.cardName || '';
+            document.getElementById('cardLast4').value = c.last4 || '';
+            document.getElementById('cardBank').value = c.bankName || '';
+            document.getElementById('cardRef').value = c.txnRef || '';
+            document.getElementById('cardFxFee').value = c.forexFee || '';
+            document.getElementById('cardInrDebited').value = c.actualInrDebited || '';
           }
+          formCategory = e.category;
+          formSplitMode = e.splitType || 'equal';
+          formSplitIds = Object.keys(e.shares || {});
+          if (INPUT_MODES.includes(formSplitMode)) {
+            if (e.splitInputs && Object.keys(e.splitInputs).length) {
+              formSplitInputs[formSplitMode] = { ...e.splitInputs };
+            } else if (formSplitMode === 'unequal' || formSplitMode === 'custom') {
+              const rate = (Number(e.amountInr) / Number(e.amount)) || 1;
+              Object.entries(e.shares || {}).forEach(([u, v]) => { formSplitInputs[formSplitMode][u] = round2(Number(v) / rate); });
+            }
+          }
+          formExistingFiles = [...(e.invoiceFiles || [])];
         } else {
           document.getElementById('expModalTitle').textContent = 'Add Expense';
           document.getElementById('expDate').value = nowLocalISO();
           formCategory = DEFAULT_CATEGORIES[2];
-          formSplitMode = 'equal';
         }
 
         TM.renderCatChips();
         TM.renderSplitModes();
-        TM.onCurrencyChange();
+        TM.onCurrencyChange(keepRate);
         TM.onInstrumentChange();
         TM.renderFileQueue();
         TM.openModal('expenseModal');
       },
       renderCatChips() {
         document.getElementById('expCategoryChips').innerHTML = getAllCategories().map((c) =>
-          `<button type="button" onclick="TM.selectCategory('${esc(c).replace(/'/g, "\\'")}')" class="chip text-xs ${formCategory === c ? 'active' : ''}">${esc(c)}</button>`
+          `<button type="button" onclick="TM.selectCategory(${jsArg(c)})" class="chip text-xs ${formCategory === c ? 'active' : ''}">${esc(c)}</button>`
         ).join('');
         document.getElementById('expFxWarning').classList.toggle('hidden', formCategory !== 'Currency Exchange');
       },
@@ -2008,9 +2223,10 @@ const firebaseConfig = {
         renderSplitUI();
       },
       selectSplitMode(m) {
+        const prev = formSplitMode;
         formSplitMode = m;
-        if (m === 'single') formSplitIds = [state.members[0]?.uid].filter(Boolean);
-        else if (!formSplitIds.length) formSplitIds = state.members.map((x) => x.uid);
+        if (m === 'single') formSplitIds = [formSplitIds[0] || state.members[0]?.uid].filter(Boolean);
+        else if (prev === 'single' || !formSplitIds.length) formSplitIds = state.members.map((x) => x.uid);
         TM.renderSplitModes();
       },
       toggleSplitMember(uid) {
@@ -2021,20 +2237,21 @@ const firebaseConfig = {
         }
         renderSplitUI();
       },
-      setSplitInput(uid, val) { formSplitInputs[uid] = val; renderSplitUI(); },
-      onCurrencyChange() {
+      // Only updates the badge so the input being typed in keeps focus
+      setSplitInput(uid, val) { curInputs()[uid] = val; updateSplitBadge(); },
+      onCurrencyChange(keepRate) {
         const curr = document.getElementById('expCurrency').value;
+        const rateEl = document.getElementById('expFxRate');
         document.getElementById('expFxBox').classList.toggle('hidden', curr === 'INR');
-        if (curr === 'INR') document.getElementById('expFxRate').value = 1;
-        else if (!document.getElementById('expFxRate').value || document.getElementById('expFxRate').value === '1') {
-          document.getElementById('expFxRate').value = DEFAULT_FX_RATES[curr] || 1;
-        }
+        if (curr === 'INR') rateEl.value = 1;
+        else if (keepRate !== true || !rateEl.value) rateEl.value = DEFAULT_FX_RATES[curr] || 1;
         TM.recalcExpenseForm();
       },
       onInstrumentChange() {
         const inst = document.getElementById('expInstrument').value;
-        document.getElementById('expWalletBox').classList.toggle('hidden', inst !== 'Cash – Foreign Currency');
+        document.getElementById('expWalletBox').classList.toggle('hidden', inst !== FOREIGN_CASH);
         document.getElementById('expCardBox').classList.toggle('hidden', !CARD_INSTRUMENTS.includes(inst));
+        TM.recalcExpenseForm();
       },
       onWalletSelect() {
         const w = state.wallets.find((x) => x.id === document.getElementById('expWalletId').value);
@@ -2060,11 +2277,10 @@ const firebaseConfig = {
           ...formQueuedFiles.map((f, i) => `<span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">⬆️ ${esc(f.name)} <button type="button" onclick="TM.removeQueuedFile(${i})" class="text-red-600 ml-1">✕</button></span>`)
         ].join('');
       },
-      async removeExistingFile(i) {
+      // Deletion from Storage is deferred until the expense is actually saved
+      removeExistingFile(i) {
         const f = formExistingFiles[i];
-        if (f?.path && (f.uploadedBy === currentUser.uid || isTripAdmin())) {
-          await deleteObject(storageRef(storage, f.path)).catch(() => {});
-        }
+        if (f && f.path && (f.uploadedBy === currentUser.uid || isTripAdmin())) formRemovedFiles.push(f);
         formExistingFiles.splice(i, 1);
         TM.renderFileQueue();
       },
@@ -2104,35 +2320,55 @@ const firebaseConfig = {
               <div class="space-y-1.5">
                 <div class="text-xs font-bold text-slate-700">Invoices &amp; Proofs</div>
                 <div class="flex flex-wrap gap-2">
-                  ${(e.invoiceFiles || []).map((f) => `<button type="button" onclick="TM.openLightbox('${esc(f.name)}','${esc(f.url)}')" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">📎 ${esc(f.name)}</button>`).join('')}
-                  ${e.paymentProofFile ? `<button type="button" onclick="TM.openLightbox('Payment Proof','${esc(e.paymentProofFile.url)}')" class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">✅ Proof</button>` : ''}
+                  ${(e.invoiceFiles || []).map((f) => `<button type="button" onclick="TM.openLightbox(${jsArg(f.name)},${jsArg(f.url)})" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">📎 ${esc(f.name)}</button>`).join('')}
+                  ${e.paymentProofFile ? `<button type="button" onclick="TM.openLightbox('Payment Proof',${jsArg(e.paymentProofFile.url)})" class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">✅ Proof</button>` : ''}
                 </div>
               </div>` : ''}
             <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
               ${e.status !== 'reversed' ? (canMod
-                ? `<button type="button" onclick="TM.closeModal('detailModal'); TM.openExpenseModal('${esc(e.id)}')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs">Edit</button>
-                   <button type="button" onclick="TM.reverseExpense('${esc(e.id)}')" class="px-4 py-2.5 rounded-xl bg-red-50 text-red-700 font-bold text-xs">Reverse</button>`
-                : `<button type="button" onclick="TM.closeModal('detailModal'); TM.openCorrectionModal('${esc(e.id)}')" class="flex-1 py-2.5 rounded-xl bg-amber-50 text-amber-800 font-bold text-xs">Propose Correction</button>`) : ''}
+                ? `<button type="button" onclick="TM.closeModal('detailModal'); TM.openExpenseModal(${jsArg(e.id)})" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs">Edit</button>
+                   <button type="button" onclick="TM.reverseExpense(${jsArg(e.id)})" class="px-4 py-2.5 rounded-xl bg-red-50 text-red-700 font-bold text-xs">Reverse</button>`
+                : `<button type="button" onclick="TM.closeModal('detailModal'); TM.openCorrectionModal(${jsArg(e.id)})" class="flex-1 py-2.5 rounded-xl bg-amber-50 text-amber-800 font-bold text-xs">Propose Correction</button>`) : '<div class="text-xs font-bold text-red-600">This expense was reversed.</div>'}
             </div>
           </div>`;
         TM.openModal('detailModal');
       },
 
-      async reverseExpense(id) {
-        if (!(await confirmDialog('Reverse Expense', 'Mark this expense as reversed? It will remain in the audit log.'))) return;
+      reverseExpense: guard(async (id) => {
         const trip = getActiveTrip();
         const e = state.expenses.find((x) => x.id === id);
         if (!trip || !e) return;
+        if (e.status === 'reversed') return;
+        if (!(isTripAdmin() || e.createdBy === currentUser.uid)) throw new Error('You cannot reverse this expense.');
+        if (!(await confirmDialog('Reverse Expense', 'Mark this expense as reversed? It will remain in the audit log.' + (e.walletId ? ' The cash taken from the wallet will be refunded.' : '')))) return;
         const now = new Date().toISOString();
-        await updateDoc(doc(db, 'trips', trip.id, 'expenses', id), {
-          status: 'reversed',
-          auditHistory: [...(e.auditHistory || []), { at: now, by: currentUser.uid, note: 'Reversed expense' }],
-          updatedAt: now
-        });
+        const eRef = doc(db, 'trips', trip.id, 'expenses', id);
+        if (e.walletId) {
+          await runTransaction(db, async (tx) => {
+            const eSnap = await tx.get(eRef);
+            if (!eSnap.exists() || eSnap.data().status === 'reversed') throw new Error('Expense is already reversed.');
+            const wRef = doc(db, 'trips', trip.id, 'cashWallets', e.walletId);
+            const wSnap = await tx.get(wRef);
+            if (wSnap.exists()) {
+              tx.update(wRef, { balance: round2(Number(wSnap.data().balance || 0) + Number(eSnap.data().walletDeduction || 0)), updatedAt: now });
+            }
+            tx.update(eRef, {
+              status: 'reversed',
+              auditHistory: [...(eSnap.data().auditHistory || []), { at: now, by: currentUser.uid, note: 'Reversed expense' }],
+              updatedAt: now
+            });
+          });
+        } else {
+          await updateDoc(eRef, {
+            status: 'reversed',
+            auditHistory: [...(e.auditHistory || []), { at: now, by: currentUser.uid, note: 'Reversed expense' }],
+            updatedAt: now
+          });
+        }
         await logActivity(trip.id, 'EXPENSE_REVERSED', id, `Reversed "${e.title}" (${fmtINR(toPaise(e.amountInr))})`);
         TM.closeModal('detailModal');
         showToast('Expense reversed.', 'info');
-      },
+      }),
 
       openCorrectionModal(id) {
         const e = state.expenses.find((x) => x.id === id);
@@ -2144,38 +2380,45 @@ const firebaseConfig = {
         TM.openModal('correctionModal');
       },
 
-      async submitCorrection() {
+      submitCorrection: guard(async () => {
         const trip = getActiveTrip();
         const expId = document.getElementById('corrExpId').value;
         const reason = document.getElementById('corrReason').value.trim();
+        if (!trip) return;
         if (!reason) { showToast('Enter a reason for the correction.', 'error'); return; }
-        const e = state.expenses.find((x) => x.id === expId);
-        const now = new Date().toISOString();
-        await addDoc(collection(db, 'trips', trip.id, 'correctionRequests'), {
-          tripId: trip.id,
-          expenseId: expId,
-          expenseTitle: e?.title || '',
-          requestedBy: currentUser.uid,
-          requestedByName: currentUser.displayName || 'Member',
-          reason,
-          proposedAmount: parseFloat(document.getElementById('corrAmount').value) || null,
-          status: 'pending',
-          createdAt: now,
-          updatedAt: now
-        });
-        await logActivity(trip.id, 'CORRECTION_REQUESTED', expId, `Proposed correction on "${e?.title || 'expense'}"`);
-        TM.closeModal('correctionModal');
-        showToast('Correction proposal sent to Admin.', 'success');
-      },
+        const btn = document.getElementById('btnSubmitCorr');
+        btn.disabled = true;
+        try {
+          const e = state.expenses.find((x) => x.id === expId);
+          const now = new Date().toISOString();
+          await addDoc(collection(db, 'trips', trip.id, 'correctionRequests'), {
+            tripId: trip.id,
+            expenseId: expId,
+            expenseTitle: e?.title || '',
+            requestedBy: currentUser.uid,
+            requestedByName: currentUser.displayName || 'Member',
+            reason,
+            proposedAmount: parseFloat(document.getElementById('corrAmount').value) || null,
+            status: 'pending',
+            createdAt: now,
+            updatedAt: now
+          });
+          await logActivity(trip.id, 'CORRECTION_REQUESTED', expId, `Proposed correction on "${e?.title || 'expense'}"`);
+          TM.closeModal('correctionModal');
+          showToast('Correction proposal sent to Admin.', 'success');
+        } finally { btn.disabled = false; }
+      }),
 
-      async resolveCorrection(id, status) {
+      resolveCorrection: guard(async (id, status) => {
         const trip = getActiveTrip();
+        if (!trip) return;
         await updateDoc(doc(db, 'trips', trip.id, 'correctionRequests', id), { status, updatedAt: new Date().toISOString() });
         await logActivity(trip.id, 'CORRECTION_' + status.toUpperCase(), id, `Marked correction proposal as ${status}`);
         showToast(`Proposal ${status}.`, 'success');
-      },
+      }),
 
       openExchangeModal() {
+        if (!state.members.length) { showToast('Trip is still loading. Try again in a moment.', 'info'); return; }
         document.getElementById('exchangeForm').reset();
         const opts = state.members.map((m) => `<option value="${esc(m.uid)}">${esc(m.name)}</option>`).join('');
         document.getElementById('fxExchangedBy').innerHTML = opts;
@@ -2201,6 +2444,7 @@ const firebaseConfig = {
       submitExchangeForm,
 
       openTransferModal(fromUid = '', toUid = '', amount = '', mode = 'transfer') {
+        if (!state.members.length) { showToast('Trip is still loading. Try again in a moment.', 'info'); return; }
         document.getElementById('transferForm').reset();
         const opts = state.members.map((m) => `<option value="${esc(m.uid)}">${esc(m.name)}</option>`).join('');
         document.getElementById('trSender').innerHTML = opts;
@@ -2215,33 +2459,47 @@ const firebaseConfig = {
       },
       submitTransferForm,
 
-      async reversePayment(colName, id) {
+      reversePayment: guard(async (colName, id) => {
         if (!(await confirmDialog('Undo Payment', 'Reverse this payment with an audit log entry?'))) return;
         const trip = getActiveTrip();
+        if (!trip) return;
         await updateDoc(doc(db, 'trips', trip.id, colName, id), { status: 'reversed', updatedAt: new Date().toISOString() });
         await logActivity(trip.id, 'PAYMENT_REVERSED', id, `Reversed a ${colName.slice(0, -1)}`);
         showToast('Payment reversed.', 'info');
-      },
+      }),
 
-      async removeMember(uid) {
-        if (!(await confirmDialog('Remove Member', 'Remove this participant from the trip?'))) return;
+      removeMember: guard(async (uid) => {
         const trip = getActiveTrip();
-        await deleteDoc(doc(db, 'trips', trip.id, 'members', uid));
+        if (!trip) return;
+        if (uid === trip.ownerId) throw new Error('The trip owner cannot be removed.');
+        const inUse = state.expenses.some((e) => e.status !== 'reversed' && (e.paidBy === uid || Number(e.shares?.[uid] || 0) > 0))
+          || [...state.transfers, ...state.settlements].some((t) => t.status !== 'reversed' && (t.fromUid === uid || t.toUid === uid))
+          || state.wallets.some((w) => w.holderUid === uid || Number(w.ownershipShares?.[uid] || 0) > 0);
+        if (inUse) throw new Error('Cannot remove: this person is part of recorded expenses, payments or cash wallets. Reverse those first.');
+        if (!(await confirmDialog('Remove Member', 'Remove this participant from the trip?'))) return;
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'trips', trip.id, 'members', uid));
+        batch.update(doc(db, 'trips', trip.id), { memberIds: arrayRemove(uid), updatedAt: new Date().toISOString() });
+        await batch.commit();
+        await logActivity(trip.id, 'MEMBER_REMOVED', uid, `${getMemberName(uid)} was removed from the trip`);
         showToast('Member removed.', 'info');
-      },
+      }),
 
-      async addCustomCategory() {
+      addCustomCategory: guard(async () => {
         const trip = getActiveTrip();
         const inp = document.getElementById('newCatName');
+        if (!trip || !inp) return;
         const name = inp.value.trim();
         if (!name) return;
+        if (getAllCategories().some((c) => c.toLowerCase() === name.toLowerCase())) { showToast('Category already exists.', 'error'); return; }
         await addDoc(collection(db, 'trips', trip.id, 'categories'), { name, icon: '🏷️', createdBy: currentUser.uid, createdAt: new Date().toISOString() });
         inp.value = '';
         showToast('Category added!', 'success');
-      },
+      }),
 
       exportCSV(kind) {
         const trip = getActiveTrip();
+        if (!trip) return;
         const ledger = computeTripLedger(state.members, state.expenses, state.transfers, state.settlements, state.wallets);
         let rows = [];
         if (kind === 'expenses') {
@@ -2265,12 +2523,19 @@ const firebaseConfig = {
           rows = [['From', 'To', 'Amount (INR)', 'Method', 'Date', 'Status'],
             ...[...state.settlements, ...state.transfers].map((t) => [getMemberName(t.fromUid), getMemberName(t.toUid), t.amountInr, t.method, t.date || t.createdAt, t.status])];
         }
-        const csv = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+        // Neutralise spreadsheet formula injection (=, +, -, @) in text cells
+        const cell = (c) => {
+          let s = String(c ?? '');
+          if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+          return `"${s.replace(/"/g, '""')}"`;
+        };
+        const csv = '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\n');
         downloadBlob(`${trip.inviteCode}_${kind}.csv`, csv, 'text/csv;charset=utf-8;');
       },
 
       exportJSON() {
         const trip = getActiveTrip();
+        if (!trip) return;
         const data = { trip, members: state.members, expenses: state.expenses, exchanges: state.exchanges, wallets: state.wallets, transfers: state.transfers, settlements: state.settlements, exportedAt: new Date().toISOString() };
         downloadBlob(`${trip.inviteCode}_backup.json`, JSON.stringify(data, null, 2), 'application/json');
         showToast('Trip JSON backup downloaded!', 'success');
@@ -2315,8 +2580,7 @@ const firebaseConfig = {
     // =========================================================================
     document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', () => TM.navigate(b.getAttribute('data-nav'))));
     document.getElementById('tripSwitcher').addEventListener('change', (e) => {
-      state.activeTripId = e.target.value;
-      subscribeActiveTripCollections();
+      if (e.target.value) setActiveTrip(e.target.value);
     });
 
     function updateOnlineStatus() {
@@ -2334,22 +2598,37 @@ const firebaseConfig = {
       try { await signInWithPopup(auth, provider); }
       catch (err) {
         if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
-          await signInWithRedirect(auth, provider);
-        } else { showToast(err.message, 'error'); }
+          try { await signInWithRedirect(auth, provider); } catch (e2) { showToast(authMsg(e2), 'error'); }
+        } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+          showToast(authMsg(err), 'error');
+        }
       }
     });
 
-    document.getElementById('btnEmailSignIn').addEventListener('click', async () => {
-      try { await signInWithEmailAndPassword(auth, document.getElementById('authEmail').value.trim(), document.getElementById('authPass').value); }
-      catch (err) { showToast(err.message, 'error'); }
-    });
+    const doEmailSignIn = async () => {
+      const email = document.getElementById('authEmail').value.trim();
+      const pass = document.getElementById('authPass').value;
+      if (!email || !pass) { showToast('Enter your email and password.', 'error'); return; }
+      try { await signInWithEmailAndPassword(auth, email, pass); }
+      catch (err) { showToast(authMsg(err), 'error'); }
+    };
+    document.getElementById('btnEmailSignIn').addEventListener('click', doEmailSignIn);
+    ['authEmail', 'authPass'].forEach((id) => document.getElementById(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') doEmailSignIn(); }));
 
     document.getElementById('btnEmailSignUp').addEventListener('click', async () => {
-      try {
-        const cred = await createUserWithEmailAndPassword(auth, document.getElementById('authEmail').value.trim(), document.getElementById('authPass').value);
-        const name = document.getElementById('authName').value.trim();
+      const email = document.getElementById('authEmail').value.trim();
+      const pass = document.getElementById('authPass').value;
+      const name = document.getElementById('authName').value.trim();
+      if (!email || !pass) { showToast('Enter an email and a password (6+ characters).', 'error'); return; }
+      // The auth listener waits for this promise so the display name is saved before the profile/member docs are written
+      signupPromise = (async () => {
+        const cred = await createUserWithEmailAndPassword(auth, email, pass);
         if (name) await updateProfile(cred.user, { displayName: name });
-      } catch (err) { showToast(err.message, 'error'); }
+        return cred;
+      })();
+      try { await signupPromise; }
+      catch (err) { showToast(authMsg(err), 'error'); }
+      finally { signupPromise = null; }
     });
 
     const params = new URLSearchParams(location.search);
