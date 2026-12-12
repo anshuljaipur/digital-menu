@@ -12,6 +12,26 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
+<!--
+ADD THIS INSIDE your merged Firestore rules (inside match /databases/{database}/documents { ... }):
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /tripexp_trips/{t} {
+      allow get: if request.auth != null;
+      allow list: if request.auth != null && request.auth.uid in resource.data.memberUids;
+      allow create: if request.auth != null && request.auth.uid in request.resource.data.memberUids;
+      allow update: if request.auth != null && (request.auth.uid in resource.data.memberUids
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids']));
+      match /{sub}/{e} {
+        allow read, write: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/tripexp_trips/$(t)).data.memberUids;
+      }
+    }
+  }
+}
+-->
 <style>
 :root{--bg:#f2f4f7;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--ac:#0f766e;--ln:#e8eaee;--bad:#dc2626;--ok:#16a34a;--sh:0 1px 3px rgba(0,0,0,.08)}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1014;--card:#1a1f25;--tx:#e8eaed;--mu:#9aa3ad;--ac:#2dd4bf;--ln:#2a3038;--bad:#f87171;--ok:#4ade80;--sh:none}}
@@ -67,6 +87,18 @@ button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .ovb span{flex:1;color:#fff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bals{display:flex;gap:8px;overflow-x:auto;margin:0 -14px 12px;padding:0 14px}
 .bc{flex:0 0 auto;background:var(--card);border-radius:14px;padding:8px 14px;box-shadow:var(--sh)}.bc b{display:block;font-size:18px}
+textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border:1px solid var(--ln);background:var(--card);color:var(--tx);width:100%;resize:none}
+.sec{font-weight:700;margin:6px 2px 8px}
+.ev{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px;box-shadow:var(--sh)}
+.ev.next{border-left:5px solid var(--ac)}.ev.past{opacity:.6}
+.evh{display:flex;align-items:center;gap:10px;margin-bottom:8px}.evi{font-size:28px}
+.badge{background:var(--ac);color:#fff;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+@media(prefers-color-scheme:dark){.badge{color:#06201d}}
+.ev.past .badge{background:var(--ln);color:var(--mu)}
+.route{font-size:17px;margin:2px 0 6px}.route span{color:var(--ac)}
+.evt{margin:2px 0}.evt .mu{display:inline-block;min-width:78px}
+.chip{display:inline-block;background:var(--bg);border-radius:8px;padding:3px 9px;font-size:13px;margin-top:6px}
+.eva{display:flex;justify-content:flex-end;margin-top:6px}
 </style>
 </head>
 <body>
@@ -98,9 +130,11 @@ const auth = firebase.auth(), db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(() => {});   // works offline, syncs when back online
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const today = () => new Date().toISOString().slice(0, 10);
+const pad2 = x => String(x).padStart(2, '0');
+const nowParts = () => { const n = new Date(), d = `${n.getFullYear()}-${pad2(n.getMonth() + 1)}-${pad2(n.getDate())}`; return { d, k: `${d} ${pad2(n.getHours())}:${pad2(n.getMinutes())}` }; };
+const today = () => nowParts().d;
 const CASH = '__cash';
-let user, trips = [], trip = null, exps = [], exch = [], tab = 'exp', unsubT, unsubE, unsubX, unsubList;
+let user, trips = [], trip = null, exps = [], exch = [], evs = [], tab = 'exp', unsubT, unsubE, unsubX, unsubV, unsubList;
 const app = $('#app');
 const base = () => trip.cur || '₹';
 const n2 = n => (Math.round(n * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -180,13 +214,14 @@ async function joinTrip(id) {
 }
 
 function openTrip(id) {
-  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); tab = 'exp'; exps = []; exch = [];
+  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); tab = 'exp'; exps = []; exch = []; evs = [];
   const t = db.collection(TRIPS).doc(id);
   unsubT = t.onSnapshot(d => { trip = { id, ...d.data() }; render(); });
   unsubE = t.collection('expenses').orderBy('date', 'desc').onSnapshot(s => { exps = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubX = t.collection('exchanges').orderBy('date', 'desc').onSnapshot(s => { exch = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
+  unsubV = t.collection('events').orderBy('date').onSnapshot(s => { evs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
 }
-function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); trip = null; renderTrips(); }
+function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); trip = null; renderTrips(); }
 function setTab(t) { tab = t; sheet = false; edit = null; render(true); window.scrollTo(0, 0); }
 
 /* ---------- currency store maths ---------- */
@@ -248,6 +283,7 @@ function members(cls, checked) {
 const svg = p => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const TABS = [
   ['exp', 'Expenses', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
+  ['ev', 'Plans', '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'],
   ['fx', 'Currency', '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'],
   ['bal', 'Balances', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
   ['mem', 'People', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-2-5-4-5.5"/>']];
@@ -305,7 +341,7 @@ function render(force) {
     }).join('') : '<p class="mu">No exchanges yet. Tap + to log one (e.g. ' + esc(B) + ' → USD).</p>'}</div>
     <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => `<div class="item"><div class="grow"><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
       <div class="mu">${x.date} · ${esc(x.paidBy)} · rate ${((x.fromAmt - (x.commission || 0)) / x.toAmt).toFixed(4)} · commission ${n2(x.commission !== undefined ? x.commission : (x.fee || 0))} ${esc(x.commission !== undefined ? x.from : B)}</div></div>
-      <div><button class="g" onclick="startEdit('exchanges','${x.id}')">edit</button><button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`
+      <div>${x.hasImg ? `<button class="g" onclick="viewInv('${x.id}','exchanges')">📎${x.tallied ? '✅' : ''}</button>` : ''}<button class="g" onclick="startEdit('exchanges','${x.id}')">edit</button><button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`
     + sheetHtml(edit && edit.col === 'exchanges' ? 'Edit exchange' : 'New exchange', `
       <div class="row"><input id="xd" type="date" value="${today()}"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
       <div class="row"><select id="xf" onchange="fxLbl()">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
@@ -320,7 +356,27 @@ function render(force) {
         <select id="xct" onchange="fxCalc('c')" style="max-width:130px"><option value="amt">Amount</option><option value="%">%</option></select></div>
       <div class="mu" style="margin-bottom:8px">Commission comes off the amount you give before converting, and is counted as a shared expense.</div>
       <div class="mu">Charges shared by:</div><div class="chk">${members('xs', true)}</div>
+      <div class="row"><label class="up">📷 Receipt photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
+      <img id="eit" class="th" style="display:none">
       <div id="fxp" class="mu"></div><button class="p" style="width:100%" onclick="addFx()">${edit && edit.col === 'exchanges' ? 'Save changes' : 'Save exchange'}</button>`);
+  } else if (tab === 'ev') {
+    const nk = nowParts().k, all = evs.slice().sort((x, y) => evKey(x).localeCompare(evKey(y)));
+    const up = all.filter(v => evEnd(v) >= nk), past = all.filter(v => evEnd(v) < nk).reverse();
+    body = `<div class="sec">Upcoming</div>${up.length ? up.map((v, i) => evCard(v, false, i === 0)).join('') : '<div class="card mu">Nothing planned yet. Tap + to add a flight, stay or activity.</div>'}
+    ${past.length ? `<div class="sec">Past</div>${past.map(v => evCard(v, true, false)).join('')}` : ''}`
+    + sheetHtml(edit && edit.col === 'events' ? 'Edit plan' : 'New plan', `
+      <div class="qk">${Object.entries(EVT).map(([k, [i, n]]) => `<button class="q" data-k="${k}" onclick="evType('${k}')">${i} ${n}</button>`).join('')}</div>
+      <div class="row"><input id="vt" placeholder="Title"></div>
+      <div class="mu" id="vsl">Departs</div>
+      <div class="row"><input id="vd" type="date" value="${today()}"><input id="vtm" type="time"></div>
+      <div class="mu" id="vel">Arrives (optional)</div>
+      <div class="row"><input id="vd2" type="date"><input id="vtm2" type="time"></div>
+      <div class="row"><input id="vf" placeholder="From"><input id="vto" placeholder="To"></div>
+      <div class="row"><input id="vr" placeholder="Booking / PNR"></div>
+      <div class="row"><textarea id="vn" rows="2" placeholder="Notes (address, terminal, phone...)"></textarea></div>
+      <div class="row"><label class="up">📷 Ticket / booking photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
+      <img id="eit" class="th" style="display:none">
+      <button class="p" style="width:100%" onclick="addEv()">${edit && edit.col === 'events' ? 'Save changes' : 'Add plan'}</button>`);
   } else if (tab === 'bal') {
     const { b, paid, share } = balances(), st = settle(b);
     body = `<div class="card"><h2>Who owes whom</h2>${st.length ? st.map(([f, t, am]) =>
@@ -340,6 +396,7 @@ function render(force) {
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
   if (tab === 'exp') { updRem(); exCur(); exMethod(); }
   if (tab === 'fx') fxLbl();
+  if (tab === 'ev') evType(evT);
 }
 
 /* ---------- expenses ---------- */
@@ -434,7 +491,7 @@ async function addExp() {
 async function delDoc(col, id) {
   if (!confirm('Delete this entry?')) return;
   await sub(col).doc(id).delete();
-  if (col === 'expenses') sub('invoices').doc(id).delete().catch(() => {});
+  sub('invoices').doc(id).delete().catch(() => {});
 }
 
 /* ---------- exchanges ---------- */
@@ -466,8 +523,11 @@ async function addFx() {
   if (C >= fromAmt) return alert('Commission must be less than the amount given.');
   const fee = from === base() ? C : C * (pool().rate(from) || 0);   // commission in home currency, shared as an expense
   const data = { date: $('#xd').value || today(), from, fromAmt, to, toAmt, commission: C, comMode: $('#xct').value, comVal: parseFloat($('#xc').value) || 0, fee, feeSplit, paidBy: $('#xp').value };
-  edit ? await sub('exchanges').doc(edit.id).update(data) : await sub('exchanges').add({ ...data, by: user.uid, ts: Date.now() });
-  sheet = false; edit = null; render(true);
+  const D = firebase.firestore.FieldValue.delete(), ref = edit ? sub('exchanges').doc(edit.id) : sub('exchanges').doc();
+  Object.assign(data, imgFlag(D));
+  await imgSave(ref.id);
+  edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
+  sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
 }
 async function writeOff(c) {
   const { P, rate } = pool(), p = P[c];
@@ -478,10 +538,11 @@ async function writeOff(c) {
 }
 
 /* ---------- edit / invoices / members ---------- */
+const lists = () => ({ expenses: exps, exchanges: exch, events: evs });
 function startEdit(col, id) {
   edit = { col, id }; pendingImg = null; pendingImgDel = false; sheet = true; render(true);
-  const o = (col === 'expenses' ? exps : exch).find(x => x.id === id);
-  col === 'expenses' ? fillExp(o) : fillFx(o);
+  const o = lists()[col].find(x => x.id === id);
+  ({ expenses: fillExp, exchanges: fillFx, events: fillEv })[col](o);
 }
 function fillExp(e) {
   const ec = $('#ec'); if (![...ec.options].some(o => o.value === e.cur)) ec.add(new Option(e.cur));
@@ -507,6 +568,7 @@ function fillFx(x) {
   $('#xr').value = +((x.fromAmt - (newer ? x.commission : (x.fee || 0))) / x.toAmt).toFixed(4);
   const fs = x.feeSplit && x.feeSplit.length ? x.feeSplit : trip.members;
   document.querySelectorAll('.xs').forEach(c => c.checked = fs.includes(trip.members[+c.value]));
+  if (x.hasImg) { $('#eip').textContent = 'Receipt attached'; $('#eir').style.display = ''; }
   fxLbl(); fxPrev();
 }
 function pickImg(inp) {   // shrink the photo so it fits comfortably in Firestore
@@ -521,22 +583,81 @@ function pickImg(inp) {   // shrink the photo so it fits comfortably in Firestor
       let q = .7, d = c.toDataURL('image/jpeg', q);
       while (d.length > 700000 && q > .3) { q -= .1; d = c.toDataURL('image/jpeg', q); }
       pendingImg = d; pendingImgDel = false;
-      $('#eip').textContent = `Invoice ready (${Math.round(d.length / 1024)} KB)`; $('#eit').src = d; $('#eit').style.display = ''; $('#eir').style.display = '';
+      $('#eip').textContent = `Photo ready (${Math.round(d.length / 1024)} KB)`; $('#eit').src = d; $('#eit').style.display = ''; $('#eir').style.display = '';
     };
     im.src = rd.result;
   };
   rd.readAsDataURL(f);
 }
 function rmImg() { pendingImg = null; pendingImgDel = true; $('#eip').textContent = 'Invoice will be removed'; $('#eit').style.display = 'none'; $('#eir').style.display = 'none'; }
-async function viewInv(id) {
-  const e = exps.find(x => x.id === id), d = await sub('invoices').doc(id).get();
-  if (!d.exists) return alert('Invoice image not found.');
+async function viewInv(id, col = 'expenses') {
+  const e = lists()[col].find(x => x.id === id), d = await sub('invoices').doc(id).get();
+  if (!d.exists) return alert('Image not found.');
+  const name = e ? (e.desc || e.title || (e.from + ' → ' + e.to)) : '';
   const o = document.createElement('div'); o.className = 'ov'; o.id = 'ov';
-  o.innerHTML = `<div class="ovb"><button onclick="closeOv()">Close</button><span>${esc(e ? e.desc : '')}</span><button class="p" onclick="tally('${id}')">${e && e.tallied ? '✅ Tallied' : 'Mark tallied'}</button></div><img src="${d.data().img}">`;
+  o.innerHTML = `<div class="ovb"><button onclick="closeOv()">Close</button><span>${esc(name)}</span>${col === 'events' ? '' : `<button class="p" onclick="tally('${id}','${col}')">${e && e.tallied ? '✅ Tallied' : 'Mark tallied'}</button>`}</div><img src="${d.data().img}">`;
   document.body.appendChild(o);
 }
 function closeOv() { const o = $('#ov'); o && o.remove(); }
-async function tally(id) { const e = exps.find(x => x.id === id); await sub('expenses').doc(id).update({ tallied: !(e && e.tallied) }); closeOv(); }
+async function tally(id, col = 'expenses') { const e = lists()[col].find(x => x.id === id); await sub(col).doc(id).update({ tallied: !(e && e.tallied) }); closeOv(); }
+const imgFlag = D => pendingImg ? { hasImg: true } : pendingImgDel ? { hasImg: D } : {};
+async function imgSave(id) {
+  if (pendingImg) await sub('invoices').doc(id).set({ img: pendingImg, ts: Date.now() });
+  else if (pendingImgDel) await sub('invoices').doc(id).delete();
+}
+
+/* ---------- plans: flights, stays, activities ---------- */
+let evT = 'flight';
+const EVT = { flight: ['✈️', 'Flight'], stay: ['🏨', 'Stay'], train: ['🚆', 'Train / Bus'], transfer: ['🚕', 'Transfer'], activity: ['🎟️', 'Activity'], dining: ['🍽️', 'Dining'], other: ['📌', 'Other'] };
+const isTrip = k => ['flight', 'train', 'transfer'].includes(k);
+const evKey = v => (v.date || '') + ' ' + (v.time || '00:00');
+const evEnd = v => (v.endDate || v.date || '') + ' ' + (v.endTime || (v.time && !v.endDate ? v.time : '23:59'));
+const fmtD = d => d ? new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+const dayDiff = (a, b) => Math.round((new Date(a + 'T00:00') - new Date(b + 'T00:00')) / 864e5);
+function evWhen(v) {
+  const t = nowParts().d, d0 = dayDiff(v.date, t), d1 = v.endDate ? dayDiff(v.endDate, t) : d0;
+  if (d0 < 0 && d1 >= 0) return 'Ongoing';
+  return d0 === 0 ? 'Today' : d0 === 1 ? 'Tomorrow' : d0 > 1 ? `in ${d0} days` : `${-d0} day${d0 === -1 ? '' : 's'} ago`;
+}
+function evCard(v, past, next) {
+  const [ic, nm] = EVT[v.type] || EVT.other, tr = isTrip(v.type), stay = v.type === 'stay';
+  const nights = stay && v.endDate ? dayDiff(v.endDate, v.date) : 0;
+  return `<div class="ev ${past ? 'past' : ''} ${next ? 'next' : ''}">
+    <div class="evh"><span class="evi">${ic}</span><div class="grow"><b>${esc(v.title)}</b><div class="mu">${nm}${nights > 0 ? ` · ${nights} night${nights > 1 ? 's' : ''}` : ''}</div></div><span class="badge">${evWhen(v)}</span></div>
+    ${v.from || v.to ? `<div class="route"><b>${esc(v.from || '')}</b>${v.to ? ' <span>→</span> <b>' + esc(v.to) + '</b>' : ''}</div>` : ''}
+    <div class="evt"><span class="mu">${stay ? 'Check-in' : tr ? 'Departs' : 'Starts'}</span> ${fmtD(v.date)}${v.time ? ' · ' + v.time : ''}</div>
+    ${v.endDate || v.endTime ? `<div class="evt"><span class="mu">${stay ? 'Check-out' : tr ? 'Arrives' : 'Ends'}</span> ${fmtD(v.endDate || v.date)}${v.endTime ? ' · ' + v.endTime : ''}</div>` : ''}
+    ${v.ref ? `<span class="chip">Ref: ${esc(v.ref)}</span>` : ''}
+    ${v.notes ? `<div class="mu" style="margin-top:6px;white-space:pre-wrap">${esc(v.notes)}</div>` : ''}
+    <div class="eva">${v.hasImg ? `<button class="g" onclick="viewInv('${v.id}','events')">📎 Ticket</button>` : ''}<button class="g" onclick="startEdit('events','${v.id}')">edit</button><button class="g" onclick="delDoc('events','${v.id}')">delete</button></div></div>`;
+}
+function evType(k) {
+  if (!$('#vt')) return;
+  evT = k; document.querySelectorAll('.qk .q[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  const tr = isTrip(k);
+  $('#vsl').textContent = k === 'stay' ? 'Check-in' : tr ? 'Departs' : 'Starts';
+  $('#vel').textContent = (k === 'stay' ? 'Check-out' : tr ? 'Arrives' : 'Ends') + ' (optional)';
+  $('#vto').style.display = tr ? '' : 'none';
+  $('#vf').placeholder = k === 'stay' ? 'Address / area' : tr ? 'From' : 'Place';
+  $('#vt').placeholder = k === 'flight' ? 'e.g. IndiGo 6E 123' : k === 'stay' ? 'Hotel / stay name' : 'Title';
+}
+async function addEv() {
+  const title = $('#vt').value.trim(), date = $('#vd').value;
+  if (!title || !date) return alert('Enter a title and date.');
+  const D = firebase.firestore.FieldValue.delete(), f = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (edit ? { [k]: D } : {}); };
+  const data = { type: evT, title, date, ...f('#vtm', 'time'), ...f('#vd2', 'endDate'), ...f('#vtm2', 'endTime'), ...f('#vf', 'from'),
+    ...(isTrip(evT) ? f('#vto', 'to') : (edit ? { to: D } : {})), ...f('#vr', 'ref'), ...f('#vn', 'notes'), ...imgFlag(D) };
+  const ref = edit ? sub('events').doc(edit.id) : sub('events').doc();
+  await imgSave(ref.id);
+  edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
+  sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
+}
+function fillEv(v) {
+  evType(v.type || 'other');
+  $('#vt').value = v.title; $('#vd').value = v.date; $('#vtm').value = v.time || ''; $('#vd2').value = v.endDate || ''; $('#vtm2').value = v.endTime || '';
+  $('#vf').value = v.from || ''; $('#vto').value = v.to || ''; $('#vr').value = v.ref || ''; $('#vn').value = v.notes || '';
+  if (v.hasImg) { $('#eip').textContent = 'Photo attached'; $('#eir').style.display = ''; }
+}
 async function renMember(i) {   // renames everywhere: members, who paid, splits, exchanges
   const old = trip.members[i], nn = (prompt('Rename member', old) || '').trim();
   if (!nn || nn === old) return;
