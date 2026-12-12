@@ -440,18 +440,23 @@
           <div><label class="label" for="fxHolder">Cash holder</label><select id="fxHolder" class="select"></select></div>
         </div>
         <div class="g2">
-          <div><label class="label" for="fxFromAmount">INR given</label><input type="number" inputmode="decimal" id="fxFromAmount" step="0.01" min="1" placeholder="10000" oninput="TM.updateFxPreview()" class="input num" /></div>
+          <div><label class="label" for="fxFromAmount">INR given</label><input type="number" inputmode="decimal" id="fxFromAmount" step="0.01" min="1" placeholder="10000" oninput="TM.fxCalc('from')" class="input num" /></div>
           <div><label class="label" for="fxCommission">Commission (₹)</label><input type="number" inputmode="decimal" id="fxCommission" step="0.01" min="0" value="0" class="input num" /></div>
         </div>
         <div class="g2">
           <div><label class="label" for="fxToCurrency">Foreign currency</label>
-            <select id="fxToCurrency" onchange="TM.updateFxPreview()" class="select">
+            <select id="fxToCurrency" onchange="TM.fxCurrencyChanged()" class="select">
               <option value="VND">VND ₫</option><option value="USD">USD $</option><option value="THB">THB ฿</option><option value="EUR">EUR €</option>
               <option value="AED">AED</option><option value="GBP">GBP £</option><option value="SGD">SGD</option><option value="MYR">MYR</option><option value="JPY">JPY ¥</option>
             </select></div>
-          <div><label class="label" for="fxToAmount">Amount received</label><input type="number" inputmode="decimal" id="fxToAmount" step="0.01" min="0.01" placeholder="3000000" oninput="TM.updateFxPreview()" class="input num" /></div>
+          <div><label class="label" for="fxRate" id="fxRateLabel">Exchange rate</label><input type="number" inputmode="decimal" id="fxRate" step="any" min="0" oninput="TM.fxCalc('rate')" class="input num" /></div>
         </div>
-        <div id="fxRatePreview" class="panel brand bold sm num">Effective rate: —</div>
+        <div><label class="label" for="fxToAmount">Amount received</label><input type="number" inputmode="decimal" id="fxToAmount" step="0.01" min="0.01" placeholder="Calculated from INR and rate" oninput="TM.fxCalc('to')" class="input num" /></div>
+        <div class="panel brand stack-s" style="gap:6px">
+          <div id="fxRatePreview" class="bold sm num">Effective rate: —</div>
+          <button type="button" id="fxRateToggle" onclick="TM.fxToggleMode()" class="btn btn-soft btn-sm" style="align-self:flex-start"></button>
+          <div class="xs muted">Enter any two of INR given, rate and amount received. The third is filled in automatically.</div>
+        </div>
         <div class="g2">
           <div><label class="label" for="fxDate">Date</label><input type="date" id="fxDate" class="input" /></div>
           <div><label class="label" for="fxLocation">Location</label><input type="text" id="fxLocation" class="input" /></div>
@@ -1691,6 +1696,8 @@
     const guard = (fn) => async (...args) => { try { return await fn(...args); } catch (err) { showToast(err?.message || 'Something went wrong.', 'error'); } };
     const blurActive = () => { try { document.activeElement?.blur?.(); } catch (_) {} };
 
+    let fxInverse = false; // true = rate typed as 'foreign units per ₹1'
+
     window.TM = {
       navigate(v) { blurActive(); state.view = v; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
       setSettleTab(t) { blurActive(); state.settleTab = t; renderAll(); },
@@ -1999,14 +2006,60 @@
         document.getElementById('fxOwnershipBox').innerHTML = state.members.map((m, i) => `
           <div class="flex jb ai-c g8"><span class="sm bold">${esc(m.name)}</span>
             <input type="number" inputmode="decimal" min="0" max="100" data-uid="${esc(m.uid)}" value="${i === 0 ? 100 - eq * (state.members.length - 1) : eq}" aria-label="Percent for ${esc(m.name)}" class="fx-own-inp input sm num" style="width:90px;text-align:right" /></div>`).join('');
-        TM.updateFxPreview();
+        TM.fxCurrencyChanged();
         TM.openModal('exchangeModal');
       },
       updateFxPreview() {
         const f = parseFloat(document.getElementById('fxFromAmount').value) || 0;
         const t = parseFloat(document.getElementById('fxToAmount').value) || 0;
         const c = document.getElementById('fxToCurrency').value;
-        document.getElementById('fxRatePreview').textContent = (f > 0 && t > 0) ? `Effective rate: 1 ${c} = ₹${(f / t).toFixed(6)}` : 'Effective rate: —';
+        const r = (f > 0 && t > 0) ? f / t : TM.fxRateInrPerUnit();
+        document.getElementById('fxRatePreview').textContent = r > 0
+          ? `1 ${c} = ₹${Number(r.toPrecision(6))}  ·  ₹1 = ${Number((1 / r).toPrecision(6))} ${c}` : 'Effective rate: —';
+      },
+      fxRateInrPerUnit() {
+        const v = parseFloat(document.getElementById('fxRate').value) || 0;
+        return v > 0 ? (fxInverse ? 1 / v : v) : 0;
+      },
+      fxShowRate(r) {
+        document.getElementById('fxRate').value = r > 0 ? String(Number((fxInverse ? 1 / r : r).toPrecision(8))) : '';
+      },
+      fxLabels() {
+        const c = document.getElementById('fxToCurrency').value;
+        document.getElementById('fxRateLabel').textContent = fxInverse ? `Rate (${c} per ₹1)` : `Rate (₹ per 1 ${c})`;
+        document.getElementById('fxRateToggle').textContent = fxInverse ? `Enter as ₹ per 1 ${c}` : `Enter as ${c} per ₹1`;
+      },
+      fxCurrencyChanged() {
+        const c = document.getElementById('fxToCurrency').value;
+        const d = DEFAULT_FX_RATES[c] || 1;
+        fxInverse = d < 1;
+        TM.fxLabels();
+        TM.fxShowRate(d);
+        document.getElementById('fxToAmount').value = '';
+        TM.fxCalc('rate');
+      },
+      fxToggleMode() {
+        const r = TM.fxRateInrPerUnit();
+        fxInverse = !fxInverse;
+        TM.fxLabels();
+        TM.fxShowRate(r);
+        TM.updateFxPreview();
+      },
+      // Keeps INR given, rate and amount received consistent: whichever two are known, the third is calculated
+      fxCalc(src) {
+        const c = document.getElementById('fxToCurrency').value;
+        const dec = (c === 'VND' || c === 'JPY') ? 0 : 2;
+        const fromEl = document.getElementById('fxFromAmount'), toEl = document.getElementById('fxToAmount');
+        const inr = parseFloat(fromEl.value) || 0, fx = parseFloat(toEl.value) || 0, rate = TM.fxRateInrPerUnit();
+        if (src === 'rate' || src === 'from') {
+          if (inr > 0 && rate > 0) toEl.value = (inr / rate).toFixed(dec);
+          else if (src === 'rate' && fx > 0 && rate > 0) fromEl.value = (fx * rate).toFixed(2);
+          else if (src === 'from' && fx > 0 && inr > 0) TM.fxShowRate(inr / fx);
+        } else {
+          if (inr > 0 && fx > 0) TM.fxShowRate(inr / fx);
+          else if (rate > 0 && fx > 0) fromEl.value = (fx * rate).toFixed(2);
+        }
+        TM.updateFxPreview();
       },
       submitExchangeForm,
 
