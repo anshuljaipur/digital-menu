@@ -124,6 +124,7 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .swl,.swr{width:130px}.sw.go .swl,.sw.go .swr{filter:brightness(1.18)}.sw.go .swl span,.sw.go .swr span{font-size:14px}
 @media (pointer:coarse){.ib.e,.ib.d{display:none}.acts:not(:has(.ib:not(.e):not(.d))){display:none}.eva:not(:has(.ib:not(.e):not(.d))){display:none}}
 #ec,#xf{flex:1.7}
+.chip{margin-right:6px}
 </style>
 </head>
 <body>
@@ -364,7 +365,7 @@ function render(force) {
       const av = e.virtual ? '🏦' : (e.cat || esc((who(e.paidBy) || '?')[0].toUpperCase()));
       const pm = e.virtual ? 'Exchange charge' : (e.method === 'card' ? '💳 ' : '') + esc(who(e.paidBy));
       const inner = `<div class="item"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
-      <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}` : ''}</div></div>
+      <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}${e.fxFee || e.fxTax ? ` (rate ${(e.fxRate || 0).toFixed(4)} + fee ${fmt(e.fxFee || 0)}${e.fxTax ? ' + tax ' + fmt(e.fxTax) : ''})` : ''}` : ''}</div></div>
       <div class="amt"><b>${fmt(e.amount * r)}</b>${e.virtual ? '' : acts('expenses', e.id, e.hasImg, e.tallied)}</div></div>`;
       return e.virtual ? inner : swipe('expenses', e.id, inner);
     }).join('') : '<p class="mu">Nothing yet. Tap + to add the first expense.</p>'}</div>`
@@ -376,10 +377,16 @@ function render(force) {
       <div id="cb" class="mu" style="margin:-2px 0 8px"></div>
       <div id="fxr"><div class="row"><input id="er" type="number" inputmode="decimal" placeholder="Rate: 1 unit = ? ${esc(B)}" oninput="exCalc('r')">
         <input id="en" type="number" inputmode="decimal" placeholder="Net paid in ${esc(B)}" oninput="exCalc('n')"></div>
-        <div class="mu" style="margin-bottom:8px">Card payment: enter the rate or the net amount charged to your card (incl. conversion charges). Left blank, the rate comes from your exchange store.</div></div>
+        <div id="rr" class="mu" style="margin-bottom:8px"></div>
+        <div id="cf" style="display:none">
+          <div class="row"><input id="ef" type="number" inputmode="decimal" placeholder="Forex markup fee" oninput="exCalc('f')"><select id="eft" onchange="exCalc('f')" style="max-width:150px"><option value="%">% of amount</option><option value="flat">Flat ${esc(symb())}</option></select></div>
+          <div class="row"><input id="etx" type="number" inputmode="decimal" placeholder="Tax (GST / TCS)" oninput="exCalc('f')"><select id="etxt" onchange="exCalc('f')" style="max-width:150px"><option value="fee">% of fee</option><option value="amt">% of amount</option><option value="flat">Flat ${esc(symb())}</option></select></div>
+        </div>
+        <div id="ebk" class="mu" style="margin-bottom:8px"></div>
+        <div class="mu" style="margin-bottom:8px">Card: enter your bank's rate, then fee and tax. Or type the net amount charged and the rate is worked out. For trip cash, a blank rate uses your exchange store.</div></div>
       <div class="row"><select id="em" onchange="exMethod()"><option value="pool">Trip cash</option><option value="cash">Own cash</option><option value="card">💳 Card</option></select>
         <select id="ep">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} paid</option>`).join('')}</select></div>
-      <div class="row"><input id="edt" type="date" value="${today()}"></div>
+      <div class="row"><input id="edt" type="date" value="${today()}" onchange="refExp()"></div>
       <div class="row"><label class="up">📷 Invoice photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
       <img id="eit" class="th" style="display:none">
       <div class="sf" id="sf" data-m="eq"><select id="sm" onchange="modeCh(this)">
@@ -398,14 +405,15 @@ function render(force) {
       <div class="mu">${x.date} · ${esc(x.paidBy)} · rate ${((x.fromAmt - (x.commission || 0)) / x.toAmt).toFixed(4)} · commission ${n2(x.commission !== undefined ? x.commission : (x.fee || 0))} ${esc(x.commission !== undefined ? x.from : B)}</div></div>
       ${acts('exchanges', x.id, x.hasImg, x.tallied)}</div>`)).join('') : '<p class="mu">Empty.</p>'}</div>`
     + sheetHtml(edit && edit.col === 'exchanges' ? 'Edit exchange' : 'New exchange', `
-      <div class="row"><input id="xd" type="date" value="${today()}"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
-      <div class="row"><select id="xf" onchange="fxLbl()">${currencies().map(curOpt).join('')}</select>
+      <div class="row"><input id="xd" type="date" value="${today()}" onchange="refFx()"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
+      <div class="row"><select id="xf" onchange="fxLbl();refFx()">${currencies().map(curOpt).join('')}</select>
         <input id="xfa" type="number" inputmode="decimal" placeholder="Amount given" oninput="fxCalc('f')"></div>
-      <div class="row"><input id="xt" list="cl" placeholder="To currency (e.g. USD)" style="text-transform:uppercase" oninput="fxLbl()">
+      <div class="row"><input id="xt" list="cl" placeholder="To currency (e.g. USD)" style="text-transform:uppercase" oninput="fxLbl();if(this.value.trim().length===3)refFx()" onchange="refFx()">
         <datalist id="cl">${CURS.map(x => `<option value="${x.c}" label="${esc(x.n)} ${esc(x.s)}"></option>`).join('')}</datalist>
         </div>
       <div class="row"><input id="xr" type="number" inputmode="decimal" placeholder="Exchange rate" oninput="fxCalc('r')"></div>
       <div id="xrl" class="mu" style="margin-bottom:8px"></div>
+      <div id="xrf" class="mu" style="margin-bottom:8px"></div>
       <div class="row"><input id="xta" type="number" inputmode="decimal" placeholder="Net amount received (auto)" oninput="fxCalc('t')"></div>
       <div class="row"><input id="xc" type="number" inputmode="decimal" placeholder="Commission (deducted)" oninput="fxCalc('c')">
         <select id="xct" onchange="fxCalc('c')" style="max-width:130px"><option value="amt">Amount</option><option value="%">%</option></select></div>
@@ -427,7 +435,9 @@ function render(force) {
       <div class="mu" id="vel">Arrives (optional)</div>
       <div class="row"><input id="vd2" type="date"><input id="vtm2" type="time"></div>
       <div class="row"><input id="vf" placeholder="From" autocomplete="off" onchange="fixAp(this)"><input id="vto" placeholder="To" autocomplete="off" onchange="fixAp(this)"></div>
-      <div class="row"><input id="vr" placeholder="Booking / PNR" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
+      <div class="row"><input id="vr" placeholder="Booking ID / PNR" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
+        <input id="vtx" placeholder="Transaction / payment ref" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
+      <div class="row"><input id="vs" placeholder="Tickets / seats" autocomplete="off"></div>
       <div class="row"><textarea id="vn" rows="2" placeholder="Notes (address, terminal, phone...)"></textarea></div>
       <div class="row"><label class="up">📷 Ticket / booking photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
       <img id="eit" class="th" style="display:none">
@@ -501,7 +511,13 @@ function qk(i, n, el) {   // quick header: fills the description, remembers the 
   const d = $('#ed'); if (!d.value || QUICK.some(q => q[1] === d.value)) d.value = n;
   qcat = i; document.querySelectorAll('.q').forEach(b => b.classList.toggle('on', b === el)); $('#ea').focus();
 }
-function exCur() { const f = $('#fxr'); if (f) f.style.display = $('#ec').value === base() ? 'none' : ''; cashHint(); }
+function exCur() {
+  const f = $('#fxr'); if (!f) return;
+  const foreign = $('#ec').value !== base();
+  f.style.display = foreign ? '' : 'none';
+  $('#cf').style.display = foreign && $('#em').value === 'card' ? '' : 'none';
+  cashHint(); refExp();
+}
 function allCurs() {
   const used = currencies(), codes = new Set(used.map(c => (curInfo(c) || { c }).c));
   return used.concat(CURS.filter(x => !codes.has(x.c)).map(x => x.c));
@@ -513,14 +529,88 @@ function fillCurs() {   // card or own cash: any currency; trip cash: only curre
   if (![...sel.options].some(o => o.value === cur)) sel.add(new Option(curLabel(cur), cur));
   sel.value = cur;
 }
-function exMethod() { const m = $('#em'); if (m) { $('#ep').style.display = m.value === 'pool' ? 'none' : ''; fillCurs(); exCur(); } }
-function exCalc(src) {   // amount x rate = net paid, in either direction
-  const a = $('#ea'), r = $('#er'), n = $('#en'), A = parseFloat(a.value), R = parseFloat(r.value), N = parseFloat(n.value);
-  if (src === 'n') { if (A > 0 && N > 0) r.value = +(N / A).toFixed(4); }
-  else if (A > 0 && R > 0) n.value = +(A * R).toFixed(2);
-  else if (src === 'r' && N > 0 && R > 0) a.value = +(N / R).toFixed(2);
-  cashHint(); updRem();
+function exMethod() { const m = $('#em'); if (m) { $('#ep').style.display = m.value === 'pool' ? 'none' : ''; fillCurs(); exCur(); exCalc('f'); } }
+function exFees(conv) {   // card only: forex markup fee + tax on top of the converted amount
+  if ($('#em').value !== 'card' || $('#ec').value === base() || !$('#ef')) return { fee: 0, tax: 0 };
+  const fv = parseFloat($('#ef').value) || 0, tv = parseFloat($('#etx').value) || 0, tm = $('#etxt').value;
+  const fee = $('#eft').value === '%' ? conv * fv / 100 : fv;
+  return { fee, tax: tm === 'fee' ? fee * tv / 100 : tm === 'amt' ? conv * tv / 100 : tv };
 }
+function exSolve(N) {   // converted amount (before fee and tax) from the net charged
+  if ($('#em').value !== 'card' || $('#ec').value === base()) return N;
+  const fv = parseFloat($('#ef').value) || 0, tv = parseFloat($('#etx').value) || 0, pct = $('#eft').value === '%', tm = $('#etxt').value;
+  let k = 1, flat = 0;
+  if (pct) k += fv / 100; else flat += fv;
+  if (tm === 'fee') { if (pct) k += (fv / 100) * (tv / 100); else flat += fv * tv / 100; }
+  else if (tm === 'amt') k += tv / 100; else flat += tv;
+  return (N - flat) / k;
+}
+function exBreak() {
+  const el = $('#ebk'); if (!el) return;
+  const A = parseFloat($('#ea').value), R = parseFloat($('#er').value);
+  if ($('#em').value !== 'card' || $('#ec').value === base() || !(A > 0 && R > 0)) { el.textContent = ''; return; }
+  const conv = A * R, f = exFees(conv);
+  el.innerHTML = `Converted ${fmt(conv)} + forex fee ${fmt(f.fee)} + tax ${fmt(f.tax)} = <b>${fmt(conv + f.fee + f.tax)}</b>`;
+}
+function exCalc(src) {   // amount x rate (+ fee + tax) = net paid, in either direction
+  const a = $('#ea'), r = $('#er'), n = $('#en'), A = parseFloat(a.value), R = parseFloat(r.value), N = parseFloat(n.value);
+  if (src === 'n') { if (A > 0 && N > 0) r.value = +(exSolve(N) / A).toFixed(4); }
+  else if (A > 0 && R > 0) { const conv = A * R, f = exFees(conv); n.value = +(conv + f.fee + f.tax).toFixed(2); }
+  else if (src === 'r' && N > 0 && R > 0) a.value = +(exSolve(N) / R).toFixed(2);
+  exBreak(); cashHint(); updRem();
+}
+
+/* ---------- market rate for the selected date (reference only) ---------- */
+const rateCache = {};
+async function fxApi(code, date) {   // rates per 1 unit of `code` on `date`; free daily rates, falls back to the latest
+  const key = code + '|' + date; if (rateCache[key]) return rateCache[key];
+  let err;
+  for (const d of (date > today() ? ['latest'] : [date, 'latest'])) {
+    for (const u of [`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${d}/v1/currencies/${code}.json`, `https://${d}.currency-api.pages.dev/v1/currencies/${code}.json`]) {
+      try { const r = await fetch(u); if (!r.ok) continue; const j = await r.json(); return rateCache[key] = { rates: j[code], date: j.date || d }; } catch (e) { err = e; }
+    }
+  }
+  throw err || new Error('no rate');
+}
+async function refRate(fromId, toId, date) {   // how many `from` for 1 `to`
+  const f = (curInfo(fromId) || { c: fromId }).c.toLowerCase(), t = (curInfo(toId) || { c: toId }).c.toLowerCase();
+  const { rates, date: d } = await fxApi(t, date), r = rates && rates[f];
+  if (!r) throw new Error('unsupported');
+  return { r, d };
+}
+async function refExp() {
+  const el = $('#rr'); if (!el) return;
+  const cur = $('#ec').value, date = $('#edt').value || today();
+  const key = `${cur}|${date}`;
+  if (cur === base()) { el.innerHTML = ''; exKey = ''; return; }
+  if (key === exKey && el.querySelector('button')) return;
+  exKey = ''; el.textContent = 'Fetching market rate…';
+  try {
+    const { r, d } = await refRate(base(), cur, date);
+    if ($('#ec') && ($('#ec').value !== cur || ($('#edt').value || today()) !== date)) return;
+    exKey = key;
+    el.innerHTML = `Market rate ${esc(fmtD(d))}: 1 ${esc(cur)} = ${esc(symb())}${r.toFixed(4)} (reference) <button class="g" style="padding:0 6px" onclick="useRef(${r})">Use</button>`;
+  } catch (e) { if ($('#rr')) $('#rr').textContent = 'Market rate unavailable (offline, or currency not supported).'; }
+}
+function useRef(r) { $('#er').value = +r.toFixed(4); exCalc('r'); }
+let fxMkt = 0, fxKey = '', exKey = '';
+async function refFx() {
+  const el = $('#xrf'); if (!el) return;
+  const f = $('#xf').value, t = ($('#xt').value || '').trim().toUpperCase(), date = $('#xd').value || today();
+  const key = `${f}|${t}|${date}`;
+  if (key === fxKey && fxMkt && el.querySelector('button')) return;   // already showing this one
+  fxMkt = 0; fxKey = '';
+  if (t.length < 3 || t === f) { el.textContent = ''; return; }
+  el.textContent = 'Fetching market rate…';
+  try {
+    const { r, d } = await refRate(f, t, date);
+    if ($('#xt') && ($('#xt').value.trim().toUpperCase() !== t || $('#xf').value !== f || ($('#xd').value || today()) !== date)) return;
+    fxMkt = r; fxKey = key;
+    el.innerHTML = `Market rate ${esc(fmtD(d))}: 1 ${esc(t)} = ${r.toFixed(4)} ${esc(f)} (reference) <button class="g" style="padding:0 6px" onclick="useFxRef()">Use</button>`;
+    fxPrev();
+  } catch (e) { if ($('#xrf')) $('#xrf').textContent = 'Market rate unavailable (offline, or currency not supported).'; }
+}
+function useFxRef() { $('#xr').value = +fxMkt.toFixed(4); fxCalc('r'); }
 function cashBal() {   // live cash balance per foreign currency: bought - converted onward - spent from trip cash
   const { P, rate } = pool(), o = {};
   Object.keys(P).forEach(c => {
@@ -551,11 +641,13 @@ async function addExp() {
   const desc = $('#ed').value.trim(), amount = parseFloat($('#ea').value), { map, rem, mode } = splitCalc(), cur = $('#ec').value, method = $('#em').value;
   if (!desc || !(amount > 0) || !Object.keys(map).length) return alert('Enter a description, amount and who shares it.');
   if ((mode === 'ex' || mode === 'pc') && Math.abs(rem) >= 0.01) return alert('The split does not add up yet.');
-  const rate = cur !== base() ? parseFloat($('#er').value) : 0;
-  if (method === 'card' && cur !== base() && !(rate > 0)) return alert('For a card payment, enter the rate or the net amount charged to your card.');
+  const foreign = cur !== base(), R = foreign ? parseFloat($('#er').value) : 0, card = method === 'card' && foreign;
+  if (card && !(R > 0)) return alert('For a card payment, enter the rate or the net amount charged to your card.');
+  let rate = R, f = { fee: 0, tax: 0 };
+  if (card) { f = exFees(amount * R); rate = (amount * R + f.fee + f.tax) / amount; }   // stored rate = net charged / amount
   const D = firebase.firestore.FieldValue.delete(), opt = (k, v) => v ? { [k]: v } : (edit ? { [k]: D } : {});
   const data = { desc, amount, cur, method, paidBy: method === 'pool' ? CASH : $('#ep').value, split: map, date: $('#edt').value || today(),
-    ...opt('rate', rate > 0 && rate), ...opt('cat', qcat), ...(pendingImg ? { hasImg: true } : pendingImgDel ? { hasImg: D } : {}) };
+    ...opt('rate', rate > 0 && rate), ...opt('fxRate', card && R), ...opt('fxFee', card && f.fee), ...opt('fxTax', card && f.tax), ...opt('ff', card && $('#ef').value), ...opt('ft', card && $('#eft').value), ...opt('tx', card && $('#etx').value), ...opt('tt', card && $('#etxt').value), ...opt('cat', qcat), ...(pendingImg ? { hasImg: true } : pendingImgDel ? { hasImg: D } : {}) };
   const ref = edit ? sub('expenses').doc(edit.id) : sub('expenses').doc();
   if (pendingImg) await sub('invoices').doc(ref.id).set({ img: pendingImg, ts: Date.now() });
   else if (pendingImgDel) await sub('invoices').doc(ref.id).delete();
@@ -590,7 +682,7 @@ function fxCalc(src) {   // net received = (amount given - commission) / rate
 }
 function fxPrev() {
   const F = parseFloat($('#xfa').value), T = parseFloat($('#xta').value), C = fxCom(), f = $('#xf').value, t = ($('#xt').value || '').toUpperCase();
-  $('#fxp').innerHTML = F > 0 && T > 0 ? `You give ${n2(F)} ${f}${C ? `, commission ${n2(C)} ${f}` : ''} and receive <b>${n2(T)} ${t}</b> net · effective rate ${(F / T).toFixed(4)}` : '';
+  $('#fxp').innerHTML = F > 0 && T > 0 ? `You give ${n2(F)} ${f}${C ? `, commission ${n2(C)} ${f}` : ''} and receive <b>${n2(T)} ${t}</b> net · effective rate ${(F / T).toFixed(4)}${fxMkt && parseFloat($('#xr').value) > 0 ? ` · your rate is ${((parseFloat($('#xr').value) / fxMkt - 1) * 100).toFixed(2)}% vs market` : ''}` : '';
 }
 async function addFx() {
   const from = $('#xf').value, to = $('#xt').value.trim().toUpperCase(), fromAmt = parseFloat($('#xfa').value), toAmt = parseFloat($('#xta').value);
@@ -626,7 +718,8 @@ function startEdit(col, id) {
 function fillExp(e) {
   const ec = $('#ec'); if (![...ec.options].some(o => o.value === e.cur)) ec.add(new Option(curLabel(e.cur), e.cur));
   $('#ed').value = e.desc; $('#ea').value = e.amount; ec.value = e.cur; exCur();
-  if (e.rate > 0) { $('#er').value = e.rate; $('#en').value = +(e.amount * e.rate).toFixed(2); }
+  if (e.rate > 0) { $('#er').value = e.fxRate || e.rate; $('#en').value = +(e.amount * e.rate).toFixed(2); }
+  if (e.method === 'card') { $('#ef').value = e.ff || ''; $('#eft').value = e.ft || '%'; $('#etx').value = e.tx || ''; $('#etxt').value = e.tt || 'fee'; }
   $('#em').value = e.method || (e.paidBy === CASH ? 'pool' : 'cash'); if (e.paidBy !== CASH) $('#ep').value = e.paidBy; exMethod();
   $('#edt').value = e.date; qcat = e.cat || '';
   const rows = [...document.querySelectorAll('.sr')], vals = Object.values(e.split);
@@ -648,7 +741,7 @@ function fillFx(x) {
   const fs = x.feeSplit && x.feeSplit.length ? x.feeSplit : trip.members;
   document.querySelectorAll('.xs').forEach(c => c.checked = fs.includes(trip.members[+c.value]));
   if (x.hasImg) { $('#eip').textContent = 'Receipt attached'; $('#eir').style.display = ''; }
-  fxLbl(); fxPrev();
+  fxLbl(); fxPrev(); refFx();
 }
 function pickImg(inp) {   // shrink the photo so it fits comfortably in Firestore
   const f = inp.files[0]; if (!f) return;
@@ -691,8 +784,9 @@ async function imgSave(id) {
 
 /* ---------- plans: flights, stays, activities ---------- */
 let evT = 'flight';
-const EVT = { flight: ['✈️', 'Flight'], stay: ['🏨', 'Stay'], train: ['🚆', 'Train / Bus'], transfer: ['🚕', 'Transfer'], activity: ['🎟️', 'Activity'], dining: ['🍽️', 'Dining'], other: ['📌', 'Other'] };
-const isTrip = k => ['flight', 'train', 'transfer'].includes(k);
+const EVT = { flight: ['✈️', 'Flight'], train: ['🚆', 'Train'], ship: ['🚢', 'Ship / Cruise'], bus: ['🚌', 'Bus'], cinema: ['🎬', 'Cinema'], park: ['🎢', 'Amusement park'], show: ['🎭', 'Show / Concert'], museum: ['🏛️', 'Museum / Attraction'], stay: ['🏨', 'Stay'], transfer: ['🚕', 'Transfer'], activity: ['🎟️', 'Activity'], dining: ['🍽️', 'Dining'], other: ['📌', 'Other'] };
+const isTrip = k => ['flight', 'train', 'ship', 'bus', 'transfer'].includes(k);
+const TPH = { flight: ['From: city or airport code', 'To: city or airport code', 'e.g. IndiGo 6E 123'], train: ['From station', 'To station', 'Train name / number'], ship: ['From port', 'To port', 'Cruise / ferry name'], bus: ['From city / stop', 'To city / stop', 'Operator / route'], transfer: ['Pickup', 'Drop', 'Title'], stay: ['Address / area', '', 'Hotel / stay name'], cinema: ['Cinema / hall', '', 'Movie name'], park: ['Park / location', '', 'Park name'], show: ['Venue', '', 'Show / event name'], museum: ['Venue / location', '', 'Attraction name'], activity: ['Place', '', 'Title'], dining: ['Place', '', 'Restaurant'], other: ['Place', '', 'Title'] };
 const evKey = v => (v.date || '') + ' ' + (v.time || '00:00');
 const evEnd = v => (v.endDate || v.date || '') + ' ' + (v.endTime || (v.time && !v.endDate ? v.time : '23:59'));
 const fmtD = d => d ? new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
@@ -711,29 +805,30 @@ function evInner(v, past, next) {
     ${v.from || v.to ? `<div class="route"><b>${esc(apShort(v.from))}</b>${v.to ? ' <span>→</span> <b>' + esc(apShort(v.to)) + '</b>' : ''}</div>${apRest(v.from) || apRest(v.to) ? `<div class="mu" style="margin:-4px 0 6px">${esc(apRest(v.from))}${v.to ? ' → ' + esc(apRest(v.to)) : ''}</div>` : ''}` : ''}
     <div class="evt"><span class="mu">${stay ? 'Check-in' : tr ? 'Departs' : 'Starts'}</span> ${fmtD(v.date)}${v.time ? ' · ' + v.time : ''}</div>
     ${v.endDate || v.endTime ? `<div class="evt"><span class="mu">${stay ? 'Check-out' : tr ? 'Arrives' : 'Ends'}</span> ${fmtD(v.endDate || v.date)}${v.endTime ? ' · ' + v.endTime : ''}</div>` : ''}
-    ${v.ref ? `<span class="chip">Ref: ${esc(String(v.ref).toUpperCase())}</span>` : ''}
+    ${v.ref ? `<span class="chip">Booking: ${esc(String(v.ref).toUpperCase())}</span>` : ''}${v.txn ? `<span class="chip">Txn: ${esc(String(v.txn).toUpperCase())}</span>` : ''}${v.seat ? `<span class="chip">${esc(v.seat)}</span>` : ''}
     ${v.notes ? `<div class="mu" style="margin-top:6px;white-space:pre-wrap">${esc(v.notes)}</div>` : ''}
     <div class="eva">${acts('events', v.id, v.hasImg, false)}</div></div>`;
 }
 function evType(k) {
   if (!$('#vt')) return;
   evT = k; document.querySelectorAll('.qk .q[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-  const tr = isTrip(k);
-  $('#vsl').textContent = k === 'stay' ? 'Check-in' : tr ? 'Departs' : 'Starts';
+  const tr = isTrip(k), ph = TPH[k] || TPH.other;
+  $('#vsl').textContent = k === 'stay' ? 'Check-in' : tr ? 'Departs' : ['cinema', 'show', 'park', 'museum'].includes(k) ? 'Date & time' : 'Starts';
   $('#vel').textContent = (k === 'stay' ? 'Check-out' : tr ? 'Arrives' : 'Ends') + ' (optional)';
   $('#vto').style.display = tr ? '' : 'none';
   ['#vf', '#vto'].forEach(id => k === 'flight' ? $(id).setAttribute('list', 'apl') : $(id).removeAttribute('list'));
-  $('#vto').placeholder = k === 'flight' ? 'To: city or airport code' : 'To';
-  $('#vf').placeholder = k === 'stay' ? 'Address / area' : k === 'flight' ? 'From: city or airport code' : tr ? 'From' : 'Place';
-  $('#vt').placeholder = k === 'flight' ? 'e.g. IndiGo 6E 123' : k === 'stay' ? 'Hotel / stay name' : 'Title';
+  $('#vf').placeholder = ph[0]; $('#vto').placeholder = ph[1] || 'To'; $('#vt').placeholder = ph[2];
+  $('#vr').placeholder = k === 'flight' ? 'Booking ID / PNR' : 'Booking ID / ticket no.';
+  $('#vs').placeholder = tr ? 'Passengers / seats' : 'Tickets / seats';
 }
 async function addEv() {
   const title = $('#vt').value.trim(), date = $('#vd').value;
   if (!title || !date) return alert('Enter a title and date.');
   const D = firebase.firestore.FieldValue.delete(), f = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (edit ? { [k]: D } : {}); };
   const data = { type: evT, title, date, ...f('#vtm', 'time'), ...f('#vd2', 'endDate'), ...f('#vtm2', 'endTime'), ...f('#vf', 'from'),
-    ...(isTrip(evT) ? f('#vto', 'to') : (edit ? { to: D } : {})), ...f('#vr', 'ref'), ...f('#vn', 'notes'), ...imgFlag(D) };
+    ...(isTrip(evT) ? f('#vto', 'to') : (edit ? { to: D } : {})), ...f('#vr', 'ref'), ...f('#vtx', 'txn'), ...f('#vs', 'seat'), ...f('#vn', 'notes'), ...imgFlag(D) };
   if (typeof data.ref === 'string') data.ref = data.ref.toUpperCase();
+  if (typeof data.txn === 'string') data.txn = data.txn.toUpperCase();
   const ref = edit ? sub('events').doc(edit.id) : sub('events').doc();
   await imgSave(ref.id);
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
@@ -743,7 +838,7 @@ async function addEv() {
 function fillEv(v) {
   evType(v.type || 'other');
   $('#vt').value = v.title; $('#vd').value = v.date; $('#vtm').value = v.time || ''; $('#vd2').value = v.endDate || ''; $('#vtm2').value = v.endTime || '';
-  $('#vf').value = v.from || ''; $('#vto').value = v.to || ''; $('#vr').value = v.ref || ''; $('#vn').value = v.notes || '';
+  $('#vf').value = v.from || ''; $('#vto').value = v.to || ''; $('#vr').value = v.ref || ''; $('#vtx').value = v.txn || ''; $('#vs').value = v.seat || ''; $('#vn').value = v.notes || '';
   if (v.hasImg) { $('#eip').textContent = 'Photo attached'; $('#eir').style.display = ''; }
 }
 async function renMember(i) {   // renames everywhere: members, who paid, splits, exchanges
