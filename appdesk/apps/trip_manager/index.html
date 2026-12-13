@@ -127,6 +127,14 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .chip{margin-right:6px}
 .bkp{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px;border:1px solid var(--ln)}
 .chk1{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-weight:600}.chk1 input{width:auto}
+.dt{position:fixed;left:0;right:0;bottom:0;z-index:9;max-width:720px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:8px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease}
+.dt.open{transform:none}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--ln)}.kv:last-child{border:0}
+.kv>span:first-child{color:var(--mu);flex:0 0 auto}.kv b{text-align:right;font-weight:600;word-break:break-word}
+.dtbig{font-size:26px;font-weight:700;letter-spacing:-.3px;word-break:break-word}
+.dim{display:block;max-width:100%;max-height:260px;margin:12px auto 0;border-radius:12px}
+.dbtn{color:var(--bad);border-color:var(--bad);background:none;font-weight:600}
+[data-dt]{cursor:pointer}
 </style>
 </head>
 <body>
@@ -346,7 +354,7 @@ const TABS = [
   ['mem', 'People', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-2-5-4-5.5"/>']];
 let sheet = false, edit = null, pendingImg = null, pendingImgDel = false;
 function openSheet() { edit = null; sheet = true; $('.sheet').classList.add('open'); $('.bd').classList.add('on'); }
-function closeSheet() { sheet = false; edit = null; pendingImg = null; pendingImgDel = false; qcat = ''; setTimeout(() => { if (!sheet) render(true); }, 260); $('.sheet') && $('.sheet').classList.remove('open'); $('.bd') && $('.bd').classList.remove('on'); }
+function closeSheet() { sheet = false; edit = null; linkEv = null; pendingImg = null; pendingImgDel = false; qcat = ''; setTimeout(() => { if (!sheet) render(true); }, 260); $('.sheet') && $('.sheet').classList.remove('open'); $('.bd') && $('.bd').classList.remove('on'); }
 const sheetHtml = (title, inner) => `<div class="bd ${sheet ? 'on' : ''}" onclick="closeSheet()"></div>
   <div class="sheet ${sheet ? 'open' : ''}"><div class="grab"></div><div class="sh-t"><h2>${title}</h2><button class="g" onclick="closeSheet()">Close</button></div>${inner}</div>
   <button class="fab" onclick="openSheet()">+</button>`;
@@ -366,7 +374,7 @@ function render(force) {
       const r = erate(e), names = Object.keys(e.split).join(', ');
       const av = e.virtual ? '🏦' : (e.cat || esc((who(e.paidBy) || '?')[0].toUpperCase()));
       const pm = e.virtual ? 'Exchange charge' : (e.method === 'card' ? '💳 ' : '') + esc(who(e.paidBy));
-      const inner = `<div class="item"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
+      const inner = `<div class="item" data-dt="${e.virtual ? 'fee' : 'expense'}:${e.id}"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
       <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.evId ? ' · 🎫 in Plans' : ''}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}${e.fxFee || e.fxTax ? ` (rate ${(e.fxRate || 0).toFixed(4)} + fee ${fmt(e.fxFee || 0)}${e.fxTax ? ' + tax ' + fmt(e.fxTax) : ''})` : ''}` : ''}</div></div>
       <div class="amt"><b>${fmt(e.amount * r)}</b>${e.virtual ? '' : acts('expenses', e.id, e.hasImg, e.tallied)}</div></div>`;
       return e.virtual ? inner : swipe('expenses', e.id, inner);
@@ -381,9 +389,9 @@ function render(force) {
           <div class="qk">${Object.entries(EVT).map(([k, [i, n]]) => `<button class="q" data-bk="${k}" onclick="bkType('${k}')">${i} ${n}</button>`).join('')}</div>
           <div class="row"><input id="bt" placeholder="Title"></div>
           <div class="mu" id="bsl">Departs</div>
-          <div class="row"><input id="bd" type="date"><input id="btm" type="time"></div>
+          <div class="row"><input id="bd" type="date" onchange="syncEnd('b')"><input id="btm" type="time"></div>
           <div class="mu" id="bel">Arrives (optional)</div>
-          <div class="row"><input id="bd2" type="date"><input id="btm2" type="time"></div>
+          <div class="row"><input id="bd2" type="date" onchange="this.dataset.auto='0'"><input id="btm2" type="time"></div>
           <div class="row"><input id="bf" placeholder="From" autocomplete="off" onchange="fixAp(this, bkT)"><input id="bto" placeholder="To" autocomplete="off" onchange="fixAp(this, bkT)"></div>
           <div class="row"><input id="br" placeholder="Booking ID / PNR" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
             <input id="btx" placeholder="Transaction / payment ref" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
@@ -420,7 +428,7 @@ function render(force) {
       return `<div class="item"><div class="grow"><b>${esc(c)}</b><div class="mu">Bought ${n2(p.bought)} · avg ${rate(c).toFixed(4)} ${esc(B)}/${esc(c)}<br>Spent from cash ${n2(spent)} · left ${n2(left)} (≈ ${fmt(left * rate(c))})</div></div>
       ${left > 0.005 ? `<button onclick="writeOff('${esc(c)}')">Write off</button>` : ''}</div>`;
     }).join('') : '<p class="mu">No exchanges yet. Tap + to log one (e.g. ' + esc(B) + ' → USD).</p>'}</div>
-    <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => swipe('exchanges', x.id, `<div class="item"><div class="grow"><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
+    <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => swipe('exchanges', x.id, `<div class="item" data-dt="exchange:${x.id}"><div class="grow"><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
       <div class="mu">${x.date} · ${esc(x.paidBy)} · rate ${((x.fromAmt - (x.commission || 0)) / x.toAmt).toFixed(4)} · commission ${n2(x.commission !== undefined ? x.commission : (x.fee || 0))} ${esc(x.commission !== undefined ? x.from : B)}</div></div>
       ${acts('exchanges', x.id, x.hasImg, x.tallied)}</div>`)).join('') : '<p class="mu">Empty.</p>'}</div>`
     + sheetHtml(edit && edit.col === 'exchanges' ? 'Edit exchange' : 'New exchange', `
@@ -450,9 +458,9 @@ function render(force) {
       <div class="qk">${Object.entries(EVT).map(([k, [i, n]]) => `<button class="q" data-k="${k}" onclick="evType('${k}')">${i} ${n}</button>`).join('')}</div>
       <div class="row"><input id="vt" placeholder="Title"></div>
       <div class="mu" id="vsl">Departs</div>
-      <div class="row"><input id="vd" type="date" value="${today()}"><input id="vtm" type="time"></div>
+      <div class="row"><input id="vd" type="date" value="${today()}" onchange="syncEnd('v')"><input id="vtm" type="time"></div>
       <div class="mu" id="vel">Arrives (optional)</div>
-      <div class="row"><input id="vd2" type="date"><input id="vtm2" type="time"></div>
+      <div class="row"><input id="vd2" type="date" onchange="this.dataset.auto='0'"><input id="vtm2" type="time"></div>
       <div class="row"><input id="vf" placeholder="From" autocomplete="off" onchange="fixAp(this)"><input id="vto" placeholder="To" autocomplete="off" onchange="fixAp(this)"></div>
       <div class="row"><input id="vr" placeholder="Booking ID / PNR" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
         <input id="vtx" placeholder="Transaction / payment ref" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
@@ -460,6 +468,7 @@ function render(force) {
       <div class="row"><textarea id="vn" rows="2" placeholder="Notes (address, terminal, phone...)"></textarea></div>
       <div class="row"><label class="up">📷 Ticket / booking photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
       <img id="eit" class="th" style="display:none">
+      <label class="chk1"><input type="checkbox" id="vpay" ${edit && edit.col === 'events' ? '' : 'checked'}> Ask for payment details next</label>
       <button class="p" style="width:100%" onclick="addEv()">${edit && edit.col === 'events' ? 'Save changes' : 'Add plan'}</button>`);
   } else if (tab === 'dash') {
     const { b, paid, share } = balances(), st = settle(b), me = trip.members.find(m => m === myName());
@@ -471,14 +480,14 @@ function render(force) {
       <div style="text-align:right">${me ? `<div class="mu">${mine > 0.005 ? 'You get back' : mine < -0.005 ? 'You owe' : 'All settled'}</div>${Math.abs(mine) > 0.005 ? `<b class="big2 ${mine > 0 ? 'pos' : 'neg'}">${fmt(Math.abs(mine))}</b>` : ''}` : ''}</div></div>
     <div class="hero"><div class="mu">Total trip spend</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>${balBar()}
     <div class="sec">Balances</div>
-    ${trip.members.slice().sort((x, y) => (b[y] || 0) - (b[x] || 0)).map(m => `<div class="card pc"><div class="prof">${avatar(m)}<div class="grow"><b>${esc(m)}</b>${m === me ? ' <span class="chip" style="margin:0">You</span>' : ''}
+    ${trip.members.slice().sort((x, y) => (b[y] || 0) - (b[x] || 0)).map(m => `<div class="card pc" data-dt="person:${trip.members.indexOf(m)}"><div class="prof">${avatar(m)}<div class="grow"><b>${esc(m)}</b>${m === me ? ' <span class="chip" style="margin:0">You</span>' : ''}
       <div class="mu">Paid ${fmt(paid[m] || 0)} · Share ${fmt(share[m] || 0)}</div></div>
       <b class="${(b[m] || 0) >= 0 ? 'pos' : 'neg'}">${(b[m] || 0) >= 0 ? '+' : '−'}${fmt(Math.abs(b[m] || 0))}</b></div>${lines(m) ? `<div class="lns">${lines(m)}</div>` : ''}</div>`).join('')}
     <div class="sec">Recent activity</div>
     <div class="card">${logs.length ? logs.slice(0, 40).map(logRow).join('') : '<p class="mu">No activity yet.</p>'}</div>
     <button style="width:100%;margin-bottom:12px" onclick="exportCSV()">Export CSV</button>`;
   } else {
-    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => swipe('members', i, `<div class="item">${avatar(m)}<div class="grow">${esc(m)}</div><div class="acts"><button class="ib e" onclick="renMember(${i})">${I_EDIT}</button><button class="ib d" onclick="delMember(${i})">${I_DEL}</button></div></div>`)).join('')}
+    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => swipe('members', i, `<div class="item" data-dt="person:${i}">${avatar(m)}<div class="grow">${esc(m)}</div><div class="acts"><button class="ib e" onclick="renMember(${i})">${I_EDIT}</button><button class="ib d" onclick="delMember(${i})">${I_DEL}</button></div></div>`)).join('')}
       <div class="row" style="margin-top:10px"><input id="mn" placeholder="Add a person by name"><button class="p" onclick="addMember()">Add</button></div></div>
     <div class="card"><h2>Invite</h2><p class="mu">Friends sign in with Google via this link and join automatically.</p>
       <button class="p" onclick="copyLink()">Copy invite link</button></div>
@@ -488,7 +497,7 @@ function render(force) {
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
   if (tab === 'exp') { updRem(); exCur(); exMethod(); }
   if (tab === 'fx') fxLbl();
-  if (tab === 'ev') evType(evT);
+  if (tab === 'ev') { evType(evT); syncEnd('v'); }
 }
 
 /* ---------- expenses ---------- */
@@ -526,12 +535,13 @@ function updRem() {
 }
 let qcat = '';
 const QUICK = [['🍽️', 'Food'], ['🚕', 'Transport'], ['🏨', 'Stay'], ['🎟️', 'Tickets'], ['🛍️', 'Shopping'], ['⛽', 'Fuel'], ['☕', 'Snacks'], ['💆', 'Tips'], ['📦', 'Other']];
-let bkT = 'flight';
+let bkT = 'flight', linkEv = null;
 const BKMAP = { Tickets: 'flight', Transport: 'transfer', Stay: 'stay' };
 function bkShow(k) {
   $('#bk').style.display = ''; $('#bkb').style.display = 'none';
   bkType(k || bkT);
   if (!$('#bd').value) $('#bd').value = $('#edt').value || today();
+  syncEnd('b');
 }
 function bkHide() { if (!$('#bk')) return; $('#bk').style.display = 'none'; $('#bkb').style.display = ''; }
 function bkToggle() { $('#bkf').style.opacity = $('#bkon').checked ? 1 : .4; }
@@ -543,7 +553,7 @@ function bkType(k) {
 const bkOn = () => !!$('#bk') && $('#bk').style.display !== 'none' && $('#bkon').checked;
 function fillBk(v) {
   bkShow(v.type); $('#bkon').checked = true; bkToggle();
-  $('#bt').value = v.title || ''; $('#bd').value = v.date || ''; $('#btm').value = v.time || ''; $('#bd2').value = v.endDate || ''; $('#btm2').value = v.endTime || '';
+  $('#bt').value = v.title || ''; $('#bd').value = v.date || ''; $('#btm').value = v.time || ''; $('#bd2').value = v.endDate || ''; $('#bd2').dataset.auto = v.endDate ? '0' : '1'; $('#btm2').value = v.endTime || '';
   $('#bf').value = v.from || ''; $('#bto').value = v.to || ''; $('#br').value = v.ref || ''; $('#btx').value = v.txn || ''; $('#bs').value = v.seat || ''; $('#bn').value = v.notes || '';
 }
 function qk(i, n, el) {   // quick header: fills the description, remembers the icon, jumps to amount
@@ -691,12 +701,13 @@ async function addExp() {
   const D = firebase.firestore.FieldValue.delete(), opt = (k, v) => v ? { [k]: v } : (edit ? { [k]: D } : {});
   const ref = edit ? sub('expenses').doc(edit.id) : sub('expenses').doc();
   const old = edit ? exps.find(x => x.id === edit.id) : null;
-  let plan = null, evId = (old && old.evId) || null;
+  let plan = null, evId = (old && old.evId) || linkEv || null;
   if (bk) {   // booking details -> a plan linked to this payment
+    const exists = !!(linkEv && evId === linkEv) || !!(old && old.evId && evs.some(x => x.id === old.evId));
     evId = evId || sub('events').doc().id;
-    const exists = !!(old && old.evId && evs.some(x => x.id === old.evId));
     const g = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (exists ? { [k]: D } : {}); };
-    const data = { type: bkT, title: $('#bt').value.trim() || desc, date: $('#bd').value, ...g('#btm', 'time'), ...g('#bd2', 'endDate'), ...g('#btm2', 'endTime'), ...g('#bf', 'from'),
+    const ed = $('#bd2').value, endD = ed && (ed !== $('#bd').value || $('#btm2').value) ? ed : '';
+    const data = { type: bkT, title: $('#bt').value.trim() || desc, date: $('#bd').value, ...g('#btm', 'time'), ...(endD ? { endDate: endD } : (exists ? { endDate: D } : {})), ...g('#btm2', 'endTime'), ...g('#bf', 'from'),
       ...(isTrip(bkT) ? g('#bto', 'to') : (exists ? { to: D } : {})), ...g('#br', 'ref'), ...g('#btx', 'txn'), ...g('#bs', 'seat'), ...g('#bn', 'notes'),
       expId: ref.id, pay: `${cur} ${n2(amount)}`, ...(pendingImg ? { hasImg: true } : pendingImgDel && exists ? { hasImg: D } : {}) };
     if (typeof data.ref === 'string') data.ref = data.ref.toUpperCase();
@@ -712,7 +723,7 @@ async function addExp() {
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
   logIt(edit ? 'edited' : 'added', 'expense', `${desc} · ${cur} ${n2(amount)}`);
   if (plan && !plan.exists) logIt('added', 'plan', `${plan.data.title} (from expense)`);
-  qcat = ''; sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
+  qcat = ''; linkEv = null; sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
 }
 async function delDoc(col, id) {
   const o = lists()[col].find(x => x.id === id);
@@ -773,6 +784,7 @@ async function writeOff(c) {
 /* ---------- edit / invoices / members ---------- */
 const lists = () => ({ expenses: exps, exchanges: exch, events: evs });
 function startEdit(col, id) {
+  tab = { expenses: 'exp', exchanges: 'fx', events: 'ev' }[col];   // open the form on the right tab (details can be opened from anywhere)
   edit = { col, id }; pendingImg = null; pendingImgDel = false; sheet = true; render(true);
   const o = lists()[col].find(x => x.id === id);
   ({ expenses: fillExp, exchanges: fillFx, events: fillEv })[col](o);
@@ -863,7 +875,7 @@ function evCard(v, past, next) { return swipe('events', v.id, evInner(v, past, n
 function evInner(v, past, next) {
   const [ic, nm] = EVT[v.type] || EVT.other, tr = isTrip(v.type), stay = v.type === 'stay';
   const nights = stay && v.endDate ? dayDiff(v.endDate, v.date) : 0;
-  return `<div class="ev ${past ? 'past' : ''} ${next ? 'next' : ''}">
+  return `<div class="ev ${past ? 'past' : ''} ${next ? 'next' : ''}" data-dt="plan:${v.id}">
     <div class="evh"><span class="evi">${ic}</span><div class="grow"><b>${esc(v.title)}</b><div class="mu">${nm}${nights > 0 ? ` · ${nights} night${nights > 1 ? 's' : ''}` : ''}</div></div><span class="badge">${evWhen(v)}</span></div>
     ${v.from || v.to ? `<div class="route"><b>${esc(apShort(v.from))}</b>${v.to ? ' <span>→</span> <b>' + esc(apShort(v.to)) + '</b>' : ''}</div>${apRest(v.from) || apRest(v.to) ? `<div class="mu" style="margin:-4px 0 6px">${esc(apRest(v.from))}${v.to ? ' → ' + esc(apRest(v.to)) : ''}</div>` : ''}` : ''}
     <div class="evt"><span class="mu">${stay ? 'Check-in' : tr ? 'Departs' : 'Starts'}</span> ${fmtD(v.date)}${v.time ? ' · ' + v.time : ''}</div>
@@ -871,6 +883,11 @@ function evInner(v, past, next) {
     ${v.ref ? `<span class="chip">Booking: ${esc(String(v.ref).toUpperCase())}</span>` : ''}${v.txn ? `<span class="chip">Txn: ${esc(String(v.txn).toUpperCase())}</span>` : ''}${v.seat ? `<span class="chip">${esc(v.seat)}</span>` : ''}${v.pay ? `<span class="chip">💳 Paid ${esc(v.pay)}</span>` : ''}
     ${v.notes ? `<div class="mu" style="margin-top:6px;white-space:pre-wrap">${esc(v.notes)}</div>` : ''}
     <div class="eva">${acts('events', v.id, v.hasImg, false)}</div></div>`;
+}
+function syncEnd(px) {   // arrival / check-out date starts on the departure date, so only the day needs adjusting
+  const d = $('#' + px + 'd'), e = $('#' + px + 'd2'); if (!d || !e || !d.value) return;
+  if (!e.value || e.dataset.auto === '1' || e.value < d.value) { e.value = d.value; e.dataset.auto = '1'; }
+  e.min = d.value;
 }
 function evFields(k, px) {   // px: 'v' = Plans form, 'b' = booking panel inside an expense
   const q = id => $('#' + px + id), tr = isTrip(k), ph = TPH[k] || TPH.other;
@@ -891,19 +908,25 @@ async function addEv() {
   const title = $('#vt').value.trim(), date = $('#vd').value;
   if (!title || !date) return alert('Enter a title and date.');
   const D = firebase.firestore.FieldValue.delete(), f = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (edit ? { [k]: D } : {}); };
-  const data = { type: evT, title, date, ...f('#vtm', 'time'), ...f('#vd2', 'endDate'), ...f('#vtm2', 'endTime'), ...f('#vf', 'from'),
+  const ed = $('#vd2').value, endD = ed && (ed !== date || $('#vtm2').value) ? ed : '';
+  const data = { type: evT, title, date, ...f('#vtm', 'time'), ...(endD ? { endDate: endD } : (edit ? { endDate: D } : {})), ...f('#vtm2', 'endTime'), ...f('#vf', 'from'),
     ...(isTrip(evT) ? f('#vto', 'to') : (edit ? { to: D } : {})), ...f('#vr', 'ref'), ...f('#vtx', 'txn'), ...f('#vs', 'seat'), ...f('#vn', 'notes'), ...imgFlag(D) };
   if (typeof data.ref === 'string') data.ref = data.ref.toUpperCase();
   if (typeof data.txn === 'string') data.txn = data.txn.toUpperCase();
   const ref = edit ? sub('events').doc(edit.id) : sub('events').doc();
   await imgSave(ref.id);
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
+  const prev = edit ? evs.find(x => x.id === edit.id) : null, up = id => $(id).value.trim().toUpperCase();
+  const askPay = !!($('#vpay') && $('#vpay').checked) && !(prev && prev.expId);
+  const pl = { id: ref.id, type: evT, title, date, time: $('#vtm').value.trim(), endDate: endD, endTime: $('#vtm2').value.trim(), from: $('#vf').value.trim(), to: isTrip(evT) ? $('#vto').value.trim() : '', ref: up('#vr'), txn: up('#vtx'), seat: $('#vs').value.trim(), notes: $('#vn').value.trim() };
   logIt(edit ? 'edited' : 'added', 'plan', title);
-  sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
+  sheet = false; edit = null; pendingImg = null; pendingImgDel = false;
+  if (askPay) { openExpForPlan(pl); return; }   // plan saved -> now ask for the payment
+  render(true);
 }
 function fillEv(v) {
   evType(v.type || 'other');
-  $('#vt').value = v.title; $('#vd').value = v.date; $('#vtm').value = v.time || ''; $('#vd2').value = v.endDate || ''; $('#vtm2').value = v.endTime || '';
+  $('#vt').value = v.title; $('#vd').value = v.date; $('#vtm').value = v.time || ''; $('#vd2').value = v.endDate || ''; $('#vd2').dataset.auto = v.endDate ? '0' : '1'; $('#vtm2').value = v.endTime || '';
   $('#vf').value = v.from || ''; $('#vto').value = v.to || ''; $('#vr').value = v.ref || ''; $('#vtx').value = v.txn || ''; $('#vs').value = v.seat || ''; $('#vn').value = v.notes || '';
   if (v.hasImg) { $('#eip').textContent = 'Photo attached'; $('#eir').style.display = ''; }
 }
@@ -989,6 +1012,77 @@ document.addEventListener('click', e => {   // tapping an opened row just closes
   const c = e.target.closest('.swc');
   if (c && c._x) { setSw(c, 0); e.stopPropagation(); e.preventDefault(); }
 }, true);
+
+/* ---------- plan -> payment, and quick detail views ---------- */
+function openExpForPlan(pl) {   // plan just saved: ask for the payment, linked to that plan
+  tab = 'exp'; edit = null; pendingImg = null; pendingImgDel = false; linkEv = pl.id; sheet = true; render(true);
+  $('#ed').value = pl.title; qcat = pl.type === 'stay' ? '🏨' : pl.type === 'transfer' ? '🚕' : '🎟️';
+  fillBk(pl); $('#edt').value = today(); $('#ea').focus();
+}
+const kv = (k, v) => (v === '' || v == null) ? '' : `<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`;
+const when = ts => new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const METHOD = { pool: 'Trip cash', cash: 'Own cash', card: '💳 Card' };
+const dtActs = (col, id) => `<div class="row" style="margin-top:14px"><button class="p" style="flex:1" onclick="dtDo('edit','${col}','${id}')">Edit</button><button class="dbtn" style="flex:1" onclick="dtDo('del','${col}','${id}')">Delete</button></div>`;
+function dtDo(kind, col, id) { closeDt(); setTimeout(() => kind === 'edit' ? startEdit(col, id) : delDoc(col, id), 150); }
+function closeDt() {
+  const d = $('#dt'), b = $('#dtbd'); if (!d) return;
+  d.classList.remove('open'); b && b.classList.remove('on');
+  setTimeout(() => { d.remove(); b && b.remove(); }, 260);
+}
+function dtOpen(title, body, actions, img) {
+  document.querySelectorAll('#dt,#dtbd').forEach(x => x.remove());
+  document.body.insertAdjacentHTML('beforeend', `<div class="bd" id="dtbd" onclick="closeDt()"></div><div class="dt" id="dt"><div class="grab"></div><div class="sh-t"><h2>${esc(title)}</h2><button class="g" onclick="closeDt()">Close</button></div>${body}<div id="dtimg"></div>${actions || ''}</div>`);
+  requestAnimationFrame(() => { $('#dt') && $('#dt').classList.add('open'); $('#dtbd') && $('#dtbd').classList.add('on'); });
+  if (img) sub('invoices').doc(img[1]).get().then(d => { const el = $('#dtimg'); if (el && d.exists) el.innerHTML = `<img class="dim" src="${d.data().img}" onclick="viewInv('${img[1]}','${img[0]}')">`; }).catch(() => {});
+}
+function dtExpense(e) {
+  const r = erate(e), foreign = e.cur !== base(), lp = e.evId && evs.find(x => x.id === e.evId);
+  return `<div class="dtbig">${esc(e.cur)} ${n2(e.amount)}</div>${foreign ? `<div class="mu">≈ ${fmt(e.amount * r)}${r ? ` at ${r.toFixed(4)}` : ''}</div>` : ''}
+  <div class="card" style="margin-top:10px">${kv('Date', esc(fmtD(e.date)))}${kv('Paid by', esc(who(e.paidBy)))}${kv('Payment', esc(METHOD[e.method] || (e.paidBy === CASH ? 'Trip cash' : 'Own cash')))}${kv('Category', e.cat || '')}
+    ${e.fxRate ? kv('Bank rate', `1 ${esc(e.cur)} = ${esc(symb())}${e.fxRate.toFixed(4)}`) + kv('Forex fee', fmt(e.fxFee || 0)) + kv('Tax', fmt(e.fxTax || 0)) + kv('Net charged', fmt(e.amount * r)) : (foreign ? kv('Rate', r ? r.toFixed(4) : '—') : '')}
+    ${kv('Receipt', e.tallied ? '✅ Tallied' : e.hasImg ? 'Attached' : '')}${kv('Added', e.ts ? esc(when(e.ts)) : '')}</div>
+  <div class="sec">Split</div><div class="card">${Object.entries(e.split).map(([n, a]) => `<div class="kv"><span>${esc(n)}</span><b>${esc(e.cur)} ${n2(a)}${foreign ? ` <span class="mu">(${fmt(a * r)})</span>` : ''} <span class="mu">${Math.round(a / e.amount * 100)}%</span></b></div>`).join('')}</div>
+  ${lp ? `<div class="sec">Linked plan</div><div class="card" data-dt="plan:${lp.id}"><b>${(EVT[lp.type] || EVT.other)[0]} ${esc(lp.title)}</b><div class="mu">${esc(fmtD(lp.date))}${lp.time ? ' · ' + esc(lp.time) : ''}</div></div>` : ''}`;
+}
+function dtExchange(x) {
+  const C = x.commission || 0, mk = (x.fromAmt - C) / x.toAmt;
+  return `<div class="dtbig">${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</div>
+  <div class="card" style="margin-top:10px">${kv('Date', esc(fmtD(x.date)))}${kv('Exchanged by', esc(x.paidBy))}${kv('Amount given', `${esc(x.from)} ${n2(x.fromAmt)}`)}
+    ${kv('Commission', x.commission !== undefined ? `${esc(x.from)} ${n2(C)}${x.comMode === '%' ? ` (${x.comVal}%)` : ''}` : (x.fee ? `${fmt(x.fee)} (extra charge)` : ''))}
+    ${kv('Net received', `${esc(x.to)} ${n2(x.toAmt)}`)}${kv('Rate (excl. commission)', `1 ${esc(x.to)} = ${mk.toFixed(4)} ${esc(x.from)}`)}${kv('Effective rate', `1 ${esc(x.to)} = ${(x.fromAmt / x.toAmt).toFixed(4)} ${esc(x.from)}`)}
+    ${kv('Charges shared by', esc((x.feeSplit && x.feeSplit.length ? x.feeSplit : trip.members).join(', ')))}${kv('Receipt', x.tallied ? '✅ Tallied' : x.hasImg ? 'Attached' : '')}${kv('Added', x.ts ? esc(when(x.ts)) : '')}</div>`;
+}
+function dtPlan(v) {
+  const [ic, nm] = EVT[v.type] || EVT.other, ex = v.expId && exps.find(e => e.id === v.expId);
+  return `<div class="dtbig">${ic} ${esc(v.title)}</div><div class="mu">${esc(nm)} · ${esc(evWhen(v))}</div>
+  <div class="card" style="margin-top:10px">${kv(v.type === 'stay' ? 'Check-in' : isTrip(v.type) ? 'Departs' : 'Starts', esc(fmtD(v.date)) + (v.time ? ' · ' + esc(v.time) : ''))}
+    ${kv(v.type === 'stay' ? 'Check-out' : isTrip(v.type) ? 'Arrives' : 'Ends', v.endDate || v.endTime ? esc(fmtD(v.endDate || v.date)) + (v.endTime ? ' · ' + esc(v.endTime) : '') : '')}
+    ${kv(isTrip(v.type) ? 'From' : 'Place', esc(v.from || ''))}${kv('To', esc(v.to || ''))}${kv('Booking ID', esc(String(v.ref || '').toUpperCase()))}${kv('Transaction ref', esc(String(v.txn || '').toUpperCase()))}
+    ${kv('Tickets / seats', esc(v.seat || ''))}${kv('Paid', esc(v.pay || ''))}${kv('Notes', esc(v.notes || ''))}</div>
+  ${ex ? `<div class="sec">Payment</div><div class="card" data-dt="expense:${ex.id}"><b>${esc(ex.desc)}</b><div class="mu">${esc(who(ex.paidBy))} · ${esc(ex.date)} · ${fmt(ex.amount * erate(ex))}</div></div>` : ''}`;
+}
+function dtPerson(i) {
+  const m = trip.members[i], { b, paid, share } = balances(), st = settle(b), net = b[m] || 0, me = trip.members.find(x => x === myName());
+  const lines = st.filter(([f, t]) => f === m || t === m).map(([f, t, am]) => f === m
+    ? `<div class="kv"><span class="neg">Pays ${esc(t)}</span><b>${fmt(am)}</b></div>` : `<div class="kv"><span class="pos">Gets from ${esc(f)}</span><b>${fmt(am)}</b></div>`).join('');
+  const inv = exps.filter(e => e.paidBy === m || m in e.split).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 10);
+  return `<div class="prof">${avatar(m, true)}<div class="grow"><b style="font-size:18px">${esc(m)}</b>${m === me ? ' <span class="chip" style="margin:0">You</span>' : ''}<div class="mu">${m === me && user.email ? esc(user.email) : ''}</div></div>
+    <b class="big2 ${net >= 0 ? 'pos' : 'neg'}">${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}</b></div>
+  <div class="card" style="margin-top:12px">${kv('Total paid / funded', fmt(paid[m] || 0))}${kv('Total share', fmt(share[m] || 0))}${kv('Net balance', `<span class="${net >= 0 ? 'pos' : 'neg'}">${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}</span>`)}</div>
+  ${lines ? `<div class="sec">Settle up</div><div class="card">${lines}</div>` : ''}
+  <div class="sec">Recent expenses</div><div class="card">${inv.length ? inv.map(e => { const r = erate(e); return `<div class="kv" data-dt="expense:${e.id}"><span>${esc(e.desc)} <span class="mu">${esc(e.date)}</span></span><b>${e.paidBy === m ? 'paid ' + fmt(e.amount * r) : ''}${e.paidBy === m && m in e.split ? ' · ' : ''}${m in e.split ? 'share ' + fmt(e.split[m] * r) : ''}</b></div>`; }).join('') : '<p class="mu">No expenses yet.</p>'}</div>`;
+}
+function showDetail(kind, id) {
+  if (kind === 'expense') { const e = exps.find(x => x.id === id); if (e) dtOpen(e.desc, dtExpense(e), dtActs('expenses', id), e.hasImg && ['expenses', id]); }
+  else if (kind === 'exchange' || kind === 'fee') { const x = exch.find(y => y.id === id); if (x) dtOpen('Currency exchange', dtExchange(x), dtActs('exchanges', id), x.hasImg && ['exchanges', id]); }
+  else if (kind === 'plan') { const v = evs.find(y => y.id === id); if (v) dtOpen((EVT[v.type] || EVT.other)[1], dtPlan(v), dtActs('events', id), v.hasImg && ['events', id]); }
+  else if (kind === 'person') { if (trip.members[+id]) dtOpen(trip.members[+id], dtPerson(+id), ''); }
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-dt]');
+  if (!c || e.target.closest('button,a,input,select,textarea,label,.swl,.swr')) return;
+  const [k, ...r] = c.dataset.dt.split(':'); showDetail(k, r.join(':'));
+});
 
 /* ---------- misc ---------- */
 async function addMember() {
