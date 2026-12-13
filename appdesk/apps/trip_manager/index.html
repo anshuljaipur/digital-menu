@@ -99,6 +99,19 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .evt{margin:2px 0}.evt .mu{display:inline-block;min-width:78px}
 .chip{display:inline-block;background:var(--bg);border-radius:8px;padding:3px 9px;font-size:13px;margin-top:6px}
 .eva{display:flex;justify-content:flex-end;margin-top:6px}
+/* swipe rows + modern buttons */
+.sw{position:relative;overflow:hidden}
+.card .sw{border-bottom:1px solid var(--ln)}.card .sw:last-child{border:0}
+.sw .item{border:0}
+.swc{position:relative;background:var(--card);transition:transform .22s ease;touch-action:pan-y}
+.swl,.swr{position:absolute;top:0;bottom:0;width:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.swl{left:0;background:#0f766e}.swr{right:0;background:#dc2626}
+.sw.big{border-radius:16px;margin-bottom:10px;box-shadow:var(--sh)}.sw.big .ev{margin:0;box-shadow:none}
+.amt{text-align:right}.amt .acts{justify-content:flex-end;margin-top:4px}
+.acts{display:flex;gap:6px;align-items:center}
+.ib{width:34px;height:34px;border-radius:17px;border:0;background:var(--bg);display:inline-flex;align-items:center;justify-content:center;padding:0;color:var(--mu)}
+.ib.d{color:var(--bad)}.ib.ok{color:var(--ok)}.ib:active{background:var(--ln)}
+.eva{display:flex;justify-content:flex-end;margin-top:8px}
 </style>
 </head>
 <body>
@@ -296,7 +309,7 @@ const sheetHtml = (title, inner) => `<div class="bd ${sheet ? 'on' : ''}" onclic
 
 function render(force) {
   if (!trip) return;
-  if (!force && sheet) return;   // never rebuild a form that is open
+  if (!force && (sheet || swp)) return;   // never rebuild a form that is open
   const a = document.activeElement;
   if (!force && a && /INPUT|SELECT/.test(a.tagName) && a.closest('.sheet,.card')) return;  // don't wipe a form being typed in
   const B = base();
@@ -309,9 +322,10 @@ function render(force) {
       const r = erate(e), names = Object.keys(e.split).join(', ');
       const av = e.virtual ? '🏦' : (e.cat || esc((who(e.paidBy) || '?')[0].toUpperCase()));
       const pm = e.virtual ? 'Exchange charge' : (e.method === 'card' ? '💳 ' : '') + esc(who(e.paidBy));
-      return `<div class="item"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
+      const inner = `<div class="item"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
       <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}` : ''}</div></div>
-      <div style="text-align:right"><b>${fmt(e.amount * r)}</b><br>${e.virtual ? '' : `${e.hasImg ? `<button class="g" style="padding:0 6px" onclick="viewInv('${e.id}')">📎${e.tallied ? '✅' : ''}</button>` : ''}<button class="g" style="padding:0 6px" onclick="startEdit('expenses','${e.id}')">edit</button><button class="g" style="padding:0 6px" onclick="delDoc('expenses','${e.id}')">delete</button>`}</div></div>`;
+      <div class="amt"><b>${fmt(e.amount * r)}</b>${e.virtual ? '' : acts('expenses', e.id, e.hasImg, e.tallied)}</div></div>`;
+      return e.virtual ? inner : swipe('expenses', e.id, inner);
     }).join('') : '<p class="mu">Nothing yet. Tap + to add the first expense.</p>'}</div>`
     + sheetHtml(edit && edit.col === 'expenses' ? 'Edit expense' : 'New expense', `
       <div class="qk">${QUICK.map(([i, n]) => `<button class="q" onclick="qk('${i}','${n}',this)">${i} ${n}</button>`).join('')}</div>
@@ -339,9 +353,9 @@ function render(force) {
       return `<div class="item"><div class="grow"><b>${esc(c)}</b><div class="mu">Bought ${n2(p.bought)} · avg ${rate(c).toFixed(4)} ${esc(B)}/${esc(c)}<br>Spent from cash ${n2(spent)} · left ${n2(left)} (≈ ${fmt(left * rate(c))})</div></div>
       ${left > 0.005 ? `<button onclick="writeOff('${esc(c)}')">Write off</button>` : ''}</div>`;
     }).join('') : '<p class="mu">No exchanges yet. Tap + to log one (e.g. ' + esc(B) + ' → USD).</p>'}</div>
-    <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => `<div class="item"><div class="grow"><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
+    <div class="card"><h2>Exchange log</h2>${exch.length ? exch.map(x => swipe('exchanges', x.id, `<div class="item"><div class="grow"><b>${esc(x.from)} ${n2(x.fromAmt)} → ${esc(x.to)} ${n2(x.toAmt)}</b>
       <div class="mu">${x.date} · ${esc(x.paidBy)} · rate ${((x.fromAmt - (x.commission || 0)) / x.toAmt).toFixed(4)} · commission ${n2(x.commission !== undefined ? x.commission : (x.fee || 0))} ${esc(x.commission !== undefined ? x.from : B)}</div></div>
-      <div>${x.hasImg ? `<button class="g" onclick="viewInv('${x.id}','exchanges')">📎${x.tallied ? '✅' : ''}</button>` : ''}<button class="g" onclick="startEdit('exchanges','${x.id}')">edit</button><button class="g" onclick="delDoc('exchanges','${x.id}')">delete</button></div></div>`).join('') : '<p class="mu">Empty.</p>'}</div>`
+      ${acts('exchanges', x.id, x.hasImg, x.tallied)}</div>`)).join('') : '<p class="mu">Empty.</p>'}</div>`
     + sheetHtml(edit && edit.col === 'exchanges' ? 'Edit exchange' : 'New exchange', `
       <div class="row"><input id="xd" type="date" value="${today()}"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
       <div class="row"><select id="xf" onchange="fxLbl()">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
@@ -386,7 +400,7 @@ function render(force) {
       <b class="${b[m] >= 0 ? 'pos' : 'neg'}">${b[m] >= 0 ? '+' : '−'}${fmt(Math.abs(b[m]))}</b></div>`).join('')}</div>
     <button style="width:100%" onclick="exportCSV()">Export CSV</button>`;
   } else {
-    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow">${esc(m)}</div><button class="g" onclick="renMember(${i})">edit</button><button class="g" onclick="delMember(${i})">delete</button></div>`).join('')}
+    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => swipe('members', i, `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow">${esc(m)}</div><div class="acts"><button class="ib" onclick="renMember(${i})">${I_EDIT}</button><button class="ib d" onclick="delMember(${i})">${I_DEL}</button></div></div>`)).join('')}
       <div class="row" style="margin-top:10px"><input id="mn" placeholder="Add a person by name"><button class="p" onclick="addMember()">Add</button></div></div>
     <div class="card"><h2>Invite</h2><p class="mu">Friends sign in with Google via this link and join automatically.</p>
       <button class="p" onclick="copyLink()">Copy invite link</button></div>
@@ -619,7 +633,8 @@ function evWhen(v) {
   if (d0 < 0 && d1 >= 0) return 'Ongoing';
   return d0 === 0 ? 'Today' : d0 === 1 ? 'Tomorrow' : d0 > 1 ? `in ${d0} days` : `${-d0} day${d0 === -1 ? '' : 's'} ago`;
 }
-function evCard(v, past, next) {
+function evCard(v, past, next) { return swipe('events', v.id, evInner(v, past, next), true); }
+function evInner(v, past, next) {
   const [ic, nm] = EVT[v.type] || EVT.other, tr = isTrip(v.type), stay = v.type === 'stay';
   const nights = stay && v.endDate ? dayDiff(v.endDate, v.date) : 0;
   return `<div class="ev ${past ? 'past' : ''} ${next ? 'next' : ''}">
@@ -629,7 +644,7 @@ function evCard(v, past, next) {
     ${v.endDate || v.endTime ? `<div class="evt"><span class="mu">${stay ? 'Check-out' : tr ? 'Arrives' : 'Ends'}</span> ${fmtD(v.endDate || v.date)}${v.endTime ? ' · ' + v.endTime : ''}</div>` : ''}
     ${v.ref ? `<span class="chip">Ref: ${esc(v.ref)}</span>` : ''}
     ${v.notes ? `<div class="mu" style="margin-top:6px;white-space:pre-wrap">${esc(v.notes)}</div>` : ''}
-    <div class="eva">${v.hasImg ? `<button class="g" onclick="viewInv('${v.id}','events')">📎 Ticket</button>` : ''}<button class="g" onclick="startEdit('events','${v.id}')">edit</button><button class="g" onclick="delDoc('events','${v.id}')">delete</button></div></div>`;
+    <div class="eva">${acts('events', v.id, v.hasImg, false)}</div></div>`;
 }
 function evType(k) {
   if (!$('#vt')) return;
@@ -687,6 +702,55 @@ async function renTrip() {
   const n = (prompt('Trip name', trip.name) || '').trim();
   if (n) await db.collection(TRIPS).doc(trip.id).update({ name: n });
 }
+
+/* ---------- modern action buttons + swipe to edit / delete ---------- */
+const ico = (p, n = 18) => `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const P_EDIT = '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>';
+const P_DEL = '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>';
+const P_CLIP = '<path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/>';
+const I_EDIT = ico(P_EDIT), I_DEL = ico(P_DEL), I_CLIP = ico(P_CLIP);
+const acts = (col, id, img, tallied) => `<div class="acts">${img ? `<button class="ib ${tallied ? 'ok' : ''}" onclick="viewInv('${id}','${col}')">${I_CLIP}</button>` : ''}<button class="ib" onclick="startEdit('${col}','${id}')">${I_EDIT}</button><button class="ib d" onclick="delDoc('${col}','${id}')">${I_DEL}</button></div>`;
+const swipe = (col, id, inner, big) => `<div class="sw ${big ? 'big' : ''}" data-col="${col}" data-id="${id}">
+  <div class="swl" onclick="swAct('edit',this)">${ico(P_EDIT, 22)}<span>Edit</span></div>
+  <div class="swr" onclick="swAct('del',this)">${ico(P_DEL, 22)}<span>Delete</span></div>
+  <div class="swc">${inner}</div></div>`;
+function swAct(kind, el) {
+  const w = el.closest('.sw'), col = w.dataset.col, id = w.dataset.id;
+  setSw(w.querySelector('.swc'), 0);
+  if (col === 'members') return kind === 'edit' ? renMember(+id) : delMember(+id);
+  kind === 'edit' ? startEdit(col, id) : delDoc(col, id);
+}
+const SWMAX = 92;
+let swp = null;
+function setSw(c, x) { c._x = x; c.style.transform = x ? `translateX(${x}px)` : ''; }
+document.addEventListener('touchstart', e => {
+  const c = e.target.closest('.swc');
+  document.querySelectorAll('.swc').forEach(o => { if (o !== c && o._x) setSw(o, 0); });
+  if (!c) return;
+  const t = e.touches[0]; swp = { c, x: t.clientX, y: t.clientY, base: c._x || 0, lock: false };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!swp) return;
+  const t = e.touches[0], dx = t.clientX - swp.x, dy = t.clientY - swp.y;
+  if (!swp.lock) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swp = null; return; }   // vertical scroll
+    if (Math.abs(dx) < 8) return;
+    swp.lock = true;
+  }
+  e.preventDefault(); swp.c.style.transition = 'none';
+  setSw(swp.c, Math.max(-SWMAX, Math.min(SWMAX, swp.base + dx)));
+}, { passive: false });
+function swEnd() {
+  if (!swp) return;
+  const c = swp.c, x = c._x || 0; c.style.transition = ''; swp = null;
+  setSw(c, x > 40 ? SWMAX : x < -40 ? -SWMAX : 0);
+}
+document.addEventListener('touchend', swEnd, { passive: true });
+document.addEventListener('touchcancel', swEnd, { passive: true });
+document.addEventListener('click', e => {   // tapping an opened row just closes it
+  const c = e.target.closest('.swc');
+  if (c && c._x) { setSw(c, 0); e.stopPropagation(); e.preventDefault(); }
+}, true);
 
 /* ---------- misc ---------- */
 async function addMember() {
