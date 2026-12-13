@@ -112,6 +112,17 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .ib{width:34px;height:34px;border-radius:17px;border:0;background:var(--bg);display:inline-flex;align-items:center;justify-content:center;padding:0;color:var(--mu)}
 .ib.d{color:var(--bad)}.ib.ok{color:var(--ok)}.ib:active{background:var(--ln)}
 .eva{display:flex;justify-content:flex-end;margin-top:8px}
+/* profile, dashboard, log, swipe cue */
+.av{overflow:hidden}.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.lg{flex:0 0 52px;height:52px;border-radius:26px;font-size:20px}
+.me{display:flex;align-items:center;gap:10px}.me .av{width:44px;height:44px;flex:0 0 44px;border-radius:22px}.me h1{font-size:24px}
+.hd .av{width:32px;height:32px;flex:0 0 32px;border-radius:16px}.hd .rt{width:40px;display:flex;justify-content:flex-end}
+.prof{display:flex;align-items:center;gap:12px}.big2{font-size:20px}
+.pc .lns{margin-top:10px;padding-top:8px;border-top:1px dashed var(--ln)}
+.ln{display:flex;justify-content:space-between;padding:3px 0}
+.lgr{display:flex;gap:10px;align-items:center;flex:1;min-width:0}.lgr .av{width:30px;height:30px;flex:0 0 30px;border-radius:15px;font-size:13px}
+.swl,.swr{width:130px}.sw.go .swl,.sw.go .swr{filter:brightness(1.18)}.sw.go .swl span,.sw.go .swr span{font-size:14px}
+@media (pointer:coarse){.ib.e,.ib.d{display:none}.acts:not(:has(.ib:not(.e):not(.d))){display:none}.eva:not(:has(.ib:not(.e):not(.d))){display:none}}
 </style>
 </head>
 <body>
@@ -147,13 +158,35 @@ const pad2 = x => String(x).padStart(2, '0');
 const nowParts = () => { const n = new Date(), d = `${n.getFullYear()}-${pad2(n.getMonth() + 1)}-${pad2(n.getDate())}`; return { d, k: `${d} ${pad2(n.getHours())}:${pad2(n.getMinutes())}` }; };
 const today = () => nowParts().d;
 const CASH = '__cash';
-let user, trips = [], trip = null, exps = [], exch = [], evs = [], tab = 'exp', unsubT, unsubE, unsubX, unsubV, unsubList;
+let user, trips = [], trip = null, exps = [], exch = [], evs = [], logs = [], tab = 'dash', unsubT, unsubE, unsubX, unsubV, unsubG, unsubList;
 const app = $('#app');
 const base = () => trip.cur || '₹';
 const n2 = n => (Math.round(n * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = n => base() + n2(n);
 const sub = n => db.collection(TRIPS).doc(trip.id).collection(n);
 const who = p => p === CASH ? 'Trip cash' : p;
+const myName = () => user && (user.displayName || user.email);
+const photoImg = (u, cls) => `<div class="av ${cls || ''}"><img src="${esc(u)}" referrerpolicy="no-referrer" alt=""></div>`;
+const initial = (n, cls) => `<div class="av ${cls || ''}">${esc((n || '?')[0].toUpperCase())}</div>`;
+const avatar = (name, big) => { const u = trip && (trip.photos || {})[name]; return u ? photoImg(u, big ? 'lg' : '') : initial(name, big ? 'lg' : ''); };
+const myAvatar = () => user && user.photoURL ? photoImg(user.photoURL) : initial(myName());
+function syncPhoto() {   // share my Google profile picture with the other members of this trip
+  const me = trip.members.find(m => m === myName());
+  if (!me || !user.photoURL || (trip.photos || {})[me] === user.photoURL) return;
+  db.collection(TRIPS).doc(trip.id).update({ photos: { ...(trip.photos || {}), [me]: user.photoURL } }).catch(() => {});
+}
+function logIt(action, kind, text, tid) {   // activity log: who did what, when
+  const id = tid || (trip && trip.id); if (!id) return;
+  db.collection(TRIPS).doc(id).collection('logs').add({ ts: Date.now(), uid: user.uid, name: myName(), action, kind, text }).catch(() => {});
+}
+const KIND = { expenses: 'expense', exchanges: 'exchange', events: 'plan' };
+function descOf(col, o) {
+  if (!o) return '';
+  return col === 'expenses' ? `${o.desc} · ${o.cur} ${n2(o.amount)}` : col === 'exchanges' ? `${o.from} ${n2(o.fromAmt)} → ${o.to} ${n2(o.toAmt)}` : o.title;
+}
+const LOGIC = { added: '➕', edited: '✏️', deleted: '🗑️', tallied: '✅', untallied: '↩️', joined: '👋', removed: '👤', renamed: '✏️', 'wrote off': '🧾' };
+const logRow = l => `<div class="item"><div class="lgr">${avatar(l.name)}<div class="grow"><div>${LOGIC[l.action] || '•'} <b>${esc(l.name)}</b> ${esc(l.action)} ${esc(l.kind)}</div><div class="mu">${esc(l.text || '')}</div></div></div>
+  <div class="mu" style="white-space:nowrap;text-align:right">${new Date(l.ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div></div>`;
 
 auth.onAuthStateChanged(u => {
   user = u;
@@ -174,28 +207,14 @@ function signIn() {
   });
 }
 auth.getRedirectResult().catch(e => alert(e.message));
-function emailIn(create) {
-  const e = $('#le').value.trim(), pw = $('#lp').value;
-  if (!e || !pw) return alert('Enter email and password.');
-  create ? auth.createUserWithEmailAndPassword(e, pw) : auth.signInWithEmailAndPassword(e, pw);
-}
-function resetPw() {
-  const e = $('#le').value.trim(); if (!e) return alert('Type your email first.');
-  auth.sendPasswordResetEmail(e).then(() => alert('Password reset email sent.'));
-}
 function renderLogin() {
-  app.innerHTML = `<div class="card c" style="margin-top:8vh;padding:30px 14px"><h1>🧳 Trip Expenses</h1><p class="mu">Split trip costs with friends and family.</p>
-  <button class="p" onclick="signIn()">Sign in with Google</button></div>
-  <div class="card"><h2>Or use email</h2>
-    <div class="row"><input id="le" type="email" placeholder="Email" autocomplete="username"></div>
-    <div class="row"><input id="lp" type="password" placeholder="Password" autocomplete="current-password"></div>
-    <div class="row"><button class="p" onclick="emailIn(false)">Sign in</button><button onclick="emailIn(true)">Create account</button></div>
-    <button class="g" onclick="resetPw()">Forgot password?</button></div>`;
+  app.innerHTML = `<div class="card c" style="margin-top:12vh;padding:34px 14px"><h1>🧳 Trip Expenses</h1><p class="mu">Split trip costs with friends and family.</p>
+  <button class="p" onclick="signIn()">Sign in with Google</button></div>`;
 }
 
 function renderTrips() {
   trip = null;
-  app.innerHTML = `<div class="top"><h1>🧳 My Trips</h1><button class="g" onclick="auth.signOut()">Sign out</button></div>
+  app.innerHTML = `<div class="top"><div class="me">${myAvatar()}<div><h1>My Trips</h1><div class="mu">${esc(myName())}</div></div></div><button class="g" onclick="auth.signOut()">Sign out</button></div>
   <div class="card"><h2>New trip</h2><div class="row">
     <input id="tn" placeholder="Trip name (e.g. Bali 2027)"><input id="tc" placeholder="Home currency" value="₹" style="max-width:110px">
     <button class="p" onclick="createTrip()">Create</button></div></div>
@@ -222,19 +241,21 @@ async function joinTrip(id) {
       if (!d.data().members.includes(me)) await ref.update({ members: firebase.firestore.FieldValue.arrayUnion(me) });
     }
     history.replaceState(null, '', location.pathname);
+    if (!d.data().memberUids.includes(user.uid)) logIt('joined', 'trip', d.data().name, id);
     openTrip(id);
   } catch (e) { alert(e.message); }
 }
 
 function openTrip(id) {
-  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); tab = 'exp'; exps = []; exch = []; evs = [];
+  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); tab = 'dash'; exps = []; exch = []; evs = []; logs = [];
   const t = db.collection(TRIPS).doc(id);
-  unsubT = t.onSnapshot(d => { trip = { id, ...d.data() }; render(); });
+  unsubT = t.onSnapshot(d => { trip = { id, ...d.data() }; syncPhoto(); render(); });
   unsubE = t.collection('expenses').orderBy('date', 'desc').onSnapshot(s => { exps = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubX = t.collection('exchanges').orderBy('date', 'desc').onSnapshot(s => { exch = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubV = t.collection('events').orderBy('date').onSnapshot(s => { evs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
+  unsubG = t.collection('logs').orderBy('ts', 'desc').limit(100).onSnapshot(s => { logs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
 }
-function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); trip = null; renderTrips(); }
+function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); trip = null; renderTrips(); }
 function setTab(t) { tab = t; sheet = false; edit = null; render(true); window.scrollTo(0, 0); }
 
 /* ---------- currency store maths ---------- */
@@ -295,10 +316,10 @@ function members(cls, checked) {
 }
 const svg = p => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const TABS = [
+  ['dash', 'Home', '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
   ['exp', 'Expenses', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
   ['ev', 'Plans', '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'],
   ['fx', 'Currency', '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'],
-  ['bal', 'Balances', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
   ['mem', 'People', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-2-5-4-5.5"/>']];
 let sheet = false, edit = null, pendingImg = null, pendingImgDel = false;
 function openSheet() { edit = null; sheet = true; $('.sheet').classList.add('open'); $('.bd').classList.add('on'); }
@@ -391,22 +412,30 @@ function render(force) {
       <div class="row"><label class="up">📷 Ticket / booking photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
       <img id="eit" class="th" style="display:none">
       <button class="p" style="width:100%" onclick="addEv()">${edit && edit.col === 'events' ? 'Save changes' : 'Add plan'}</button>`);
-  } else if (tab === 'bal') {
-    const { b, paid, share } = balances(), st = settle(b);
-    body = `<div class="card"><h2>Who owes whom</h2>${st.length ? st.map(([f, t, am]) =>
-      `<div class="item"><span><b>${esc(f)}</b> pays <b>${esc(t)}</b></span><b>${fmt(am)}</b></div>`).join('') : '<p class="mu">All settled 🎉</p>'}</div>
-    <div class="card"><h2>Per person</h2>${trip.members.map(m => `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow"><b>${esc(m)}</b>
-      <div class="mu">Paid/funded ${fmt(paid[m] || 0)} · Share ${fmt(share[m] || 0)}</div></div>
-      <b class="${b[m] >= 0 ? 'pos' : 'neg'}">${b[m] >= 0 ? '+' : '−'}${fmt(Math.abs(b[m]))}</b></div>`).join('')}</div>
-    <button style="width:100%" onclick="exportCSV()">Export CSV</button>`;
+  } else if (tab === 'dash') {
+    const { b, paid, share } = balances(), st = settle(b), me = trip.members.find(m => m === myName());
+    const total = exps.concat(feeRows()).reduce((t, e) => t + e.amount * erate(e), 0), mine = me ? (b[me] || 0) : 0;
+    const lines = m => st.filter(([f, t]) => f === m || t === m).map(([f, t, am]) => f === m
+      ? `<div class="ln"><span class="neg">Pays <b>${esc(t)}</b></span><b>${fmt(am)}</b></div>`
+      : `<div class="ln"><span class="pos">Gets from <b>${esc(f)}</b></span><b>${fmt(am)}</b></div>`).join('');
+    body = `<div class="card prof">${avatar(me || myName(), true)}<div class="grow"><b>${esc(user.displayName || myName())}</b><div class="mu">${esc(user.email || '')}</div></div>
+      <div style="text-align:right">${me ? `<div class="mu">${mine > 0.005 ? 'You get back' : mine < -0.005 ? 'You owe' : 'All settled'}</div>${Math.abs(mine) > 0.005 ? `<b class="big2 ${mine > 0 ? 'pos' : 'neg'}">${fmt(Math.abs(mine))}</b>` : ''}` : ''}</div></div>
+    <div class="hero"><div class="mu">Total trip spend</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>${balBar()}
+    <div class="sec">Balances</div>
+    ${trip.members.slice().sort((x, y) => (b[y] || 0) - (b[x] || 0)).map(m => `<div class="card pc"><div class="prof">${avatar(m)}<div class="grow"><b>${esc(m)}</b>${m === me ? ' <span class="chip" style="margin:0">You</span>' : ''}
+      <div class="mu">Paid ${fmt(paid[m] || 0)} · Share ${fmt(share[m] || 0)}</div></div>
+      <b class="${(b[m] || 0) >= 0 ? 'pos' : 'neg'}">${(b[m] || 0) >= 0 ? '+' : '−'}${fmt(Math.abs(b[m] || 0))}</b></div>${lines(m) ? `<div class="lns">${lines(m)}</div>` : ''}</div>`).join('')}
+    <div class="sec">Recent activity</div>
+    <div class="card">${logs.length ? logs.slice(0, 40).map(logRow).join('') : '<p class="mu">No activity yet.</p>'}</div>
+    <button style="width:100%;margin-bottom:12px" onclick="exportCSV()">Export CSV</button>`;
   } else {
-    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => swipe('members', i, `<div class="item"><div class="av">${esc(m[0].toUpperCase())}</div><div class="grow">${esc(m)}</div><div class="acts"><button class="ib" onclick="renMember(${i})">${I_EDIT}</button><button class="ib d" onclick="delMember(${i})">${I_DEL}</button></div></div>`)).join('')}
+    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => swipe('members', i, `<div class="item">${avatar(m)}<div class="grow">${esc(m)}</div><div class="acts"><button class="ib e" onclick="renMember(${i})">${I_EDIT}</button><button class="ib d" onclick="delMember(${i})">${I_DEL}</button></div></div>`)).join('')}
       <div class="row" style="margin-top:10px"><input id="mn" placeholder="Add a person by name"><button class="p" onclick="addMember()">Add</button></div></div>
     <div class="card"><h2>Invite</h2><p class="mu">Friends sign in with Google via this link and join automatically.</p>
       <button class="p" onclick="copyLink()">Copy invite link</button></div>
     <button style="width:100%;margin-bottom:12px" onclick="renTrip()">Rename trip</button>`;
   }
-  app.innerHTML = `<div class="hd"><button class="g" onclick="back()">‹</button><h1>${esc(trip.name)}</h1><i></i></div>${body}
+  app.innerHTML = `<div class="hd"><button class="g" onclick="back()">‹</button><h1>${esc(trip.name)}</h1><span class="rt">${myAvatar()}</span></div>${body}
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
   if (tab === 'exp') { updRem(); exCur(); exMethod(); }
   if (tab === 'fx') fxLbl();
@@ -500,12 +529,15 @@ async function addExp() {
   if (pendingImg) await sub('invoices').doc(ref.id).set({ img: pendingImg, ts: Date.now() });
   else if (pendingImgDel) await sub('invoices').doc(ref.id).delete();
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
+  logIt(edit ? 'edited' : 'added', 'expense', `${desc} · ${cur} ${n2(amount)}`);
   qcat = ''; sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
 }
 async function delDoc(col, id) {
+  const o = lists()[col].find(x => x.id === id);
   if (!confirm('Delete this entry?')) return;
   await sub(col).doc(id).delete();
   sub('invoices').doc(id).delete().catch(() => {});
+  logIt('deleted', KIND[col], descOf(col, o));
 }
 
 /* ---------- exchanges ---------- */
@@ -541,6 +573,7 @@ async function addFx() {
   Object.assign(data, imgFlag(D));
   await imgSave(ref.id);
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
+  logIt(edit ? 'edited' : 'added', 'exchange', `${from} ${n2(fromAmt)} → ${to} ${n2(toAmt)}`);
   sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
 }
 async function writeOff(c) {
@@ -549,6 +582,7 @@ async function writeOff(c) {
   if (!confirm(`Count the unspent ${n2(left)} ${c} (≈ ${fmt(left * rate(c))}) as a shared expense?`)) return;
   const m = {}; trip.members.forEach(n => m[n] = left / trip.members.length);
   await sub('expenses').add({ desc: `Unspent ${c} cash written off`, amount: left, cur: c, paidBy: CASH, split: m, date: today(), by: user.uid, ts: Date.now() });
+  logIt('wrote off', 'cash', `${n2(left)} ${c}`);
 }
 
 /* ---------- edit / invoices / members ---------- */
@@ -613,7 +647,11 @@ async function viewInv(id, col = 'expenses') {
   document.body.appendChild(o);
 }
 function closeOv() { const o = $('#ov'); o && o.remove(); }
-async function tally(id, col = 'expenses') { const e = lists()[col].find(x => x.id === id); await sub(col).doc(id).update({ tallied: !(e && e.tallied) }); closeOv(); }
+async function tally(id, col = 'expenses') {
+  const e = lists()[col].find(x => x.id === id), on = !(e && e.tallied);
+  await sub(col).doc(id).update({ tallied: on }); closeOv();
+  logIt(on ? 'tallied' : 'untallied', KIND[col], descOf(col, e));
+}
 const imgFlag = D => pendingImg ? { hasImg: true } : pendingImgDel ? { hasImg: D } : {};
 async function imgSave(id) {
   if (pendingImg) await sub('invoices').doc(id).set({ img: pendingImg, ts: Date.now() });
@@ -665,6 +703,7 @@ async function addEv() {
   const ref = edit ? sub('events').doc(edit.id) : sub('events').doc();
   await imgSave(ref.id);
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
+  logIt(edit ? 'edited' : 'added', 'plan', title);
   sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
 }
 function fillEv(v) {
@@ -678,7 +717,8 @@ async function renMember(i) {   // renames everywhere: members, who paid, splits
   if (!nn || nn === old) return;
   if (trip.members.includes(nn)) return alert('That name already exists.');
   const batch = db.batch(), tr = db.collection(TRIPS).doc(trip.id);
-  batch.update(tr, { members: trip.members.map(m => m === old ? nn : m) });
+  const ph = trip.photos && trip.photos[old] ? (() => { const o = { ...trip.photos }; o[nn] = o[old]; delete o[old]; return { photos: o }; })() : {};
+  batch.update(tr, { members: trip.members.map(m => m === old ? nn : m), ...ph });
   exps.forEach(e => {
     const u = {}; if (e.paidBy === old) u.paidBy = nn;
     if (old in e.split) { const sp = { ...e.split }; sp[nn] = sp[old]; delete sp[old]; u.split = sp; }
@@ -690,17 +730,18 @@ async function renMember(i) {   // renames everywhere: members, who paid, splits
     if (Object.keys(u).length) batch.update(tr.collection('exchanges').doc(x.id), u);
   });
   await batch.commit();
+  logIt('renamed', 'member', `${old} → ${nn}`);
 }
 async function delMember(i) {
   const m = trip.members[i];
   if (trip.members.length <= 1) return alert('A trip needs at least one member.');
   if (exps.some(e => e.paidBy === m || m in e.split) || exch.some(x => x.paidBy === m || (x.feeSplit || []).includes(m)))
     return alert(m + ' is used in expenses or exchanges. Edit or delete those entries first (or rename the member instead).');
-  if (confirm('Remove ' + m + ' from this trip?')) await db.collection(TRIPS).doc(trip.id).update({ members: firebase.firestore.FieldValue.arrayRemove(m) });
+  if (confirm('Remove ' + m + ' from this trip?')) { await db.collection(TRIPS).doc(trip.id).update({ members: firebase.firestore.FieldValue.arrayRemove(m) }); logIt('removed', 'member', m); }
 }
 async function renTrip() {
   const n = (prompt('Trip name', trip.name) || '').trim();
-  if (n) await db.collection(TRIPS).doc(trip.id).update({ name: n });
+  if (n) { await db.collection(TRIPS).doc(trip.id).update({ name: n }); logIt('renamed', 'trip', `${trip.name} → ${n}`); }
 }
 
 /* ---------- modern action buttons + swipe to edit / delete ---------- */
@@ -709,7 +750,7 @@ const P_EDIT = '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4
 const P_DEL = '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>';
 const P_CLIP = '<path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/>';
 const I_EDIT = ico(P_EDIT), I_DEL = ico(P_DEL), I_CLIP = ico(P_CLIP);
-const acts = (col, id, img, tallied) => `<div class="acts">${img ? `<button class="ib ${tallied ? 'ok' : ''}" onclick="viewInv('${id}','${col}')">${I_CLIP}</button>` : ''}<button class="ib" onclick="startEdit('${col}','${id}')">${I_EDIT}</button><button class="ib d" onclick="delDoc('${col}','${id}')">${I_DEL}</button></div>`;
+const acts = (col, id, img, tallied) => `<div class="acts">${img ? `<button class="ib ${tallied ? 'ok' : ''}" onclick="viewInv('${id}','${col}')">${I_CLIP}</button>` : ''}<button class="ib e" onclick="startEdit('${col}','${id}')">${I_EDIT}</button><button class="ib d" onclick="delDoc('${col}','${id}')">${I_DEL}</button></div>`;
 const swipe = (col, id, inner, big) => `<div class="sw ${big ? 'big' : ''}" data-col="${col}" data-id="${id}">
   <div class="swl" onclick="swAct('edit',this)">${ico(P_EDIT, 22)}<span>Edit</span></div>
   <div class="swr" onclick="swAct('del',this)">${ico(P_DEL, 22)}<span>Delete</span></div>
@@ -720,7 +761,7 @@ function swAct(kind, el) {
   if (col === 'members') return kind === 'edit' ? renMember(+id) : delMember(+id);
   kind === 'edit' ? startEdit(col, id) : delDoc(col, id);
 }
-const SWMAX = 92;
+const SWMAX = 130, TRIG = 70;
 let swp = null;
 function setSw(c, x) { c._x = x; c.style.transform = x ? `translateX(${x}px)` : ''; }
 document.addEventListener('touchstart', e => {
@@ -738,12 +779,14 @@ document.addEventListener('touchmove', e => {
     swp.lock = true;
   }
   e.preventDefault(); swp.c.style.transition = 'none';
-  setSw(swp.c, Math.max(-SWMAX, Math.min(SWMAX, swp.base + dx)));
+  const x = Math.max(-SWMAX, Math.min(SWMAX, swp.base + dx)); setSw(swp.c, x);
+  swp.c.parentNode.classList.toggle('go', Math.abs(x) >= TRIG);
 }, { passive: false });
 function swEnd() {
   if (!swp) return;
-  const c = swp.c, x = c._x || 0; c.style.transition = ''; swp = null;
-  setSw(c, x > 40 ? SWMAX : x < -40 ? -SWMAX : 0);
+  const c = swp.c, x = c._x || 0; c.style.transition = ''; c.parentNode.classList.remove('go'); swp = null;
+  setSw(c, 0);
+  if (Math.abs(x) >= TRIG) swAct(x > 0 ? 'edit' : 'del', c);   // swipe right = edit, swipe left = delete
 }
 document.addEventListener('touchend', swEnd, { passive: true });
 document.addEventListener('touchcancel', swEnd, { passive: true });
@@ -757,6 +800,7 @@ async function addMember() {
   const n = $('#mn').value.trim();
   if (!n || trip.members.includes(n)) return;
   await db.collection(TRIPS).doc(trip.id).update({ members: firebase.firestore.FieldValue.arrayUnion(n) });
+  logIt('added', 'member', n);
 }
 function copyLink() {
   const l = location.origin + location.pathname + '?trip=' + trip.id;
