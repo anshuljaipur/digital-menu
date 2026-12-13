@@ -123,6 +123,7 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .lgr{display:flex;gap:10px;align-items:center;flex:1;min-width:0}.lgr .av{width:30px;height:30px;flex:0 0 30px;border-radius:15px;font-size:13px}
 .swl,.swr{width:130px}.sw.go .swl,.sw.go .swr{filter:brightness(1.18)}.sw.go .swl span,.sw.go .swr span{font-size:14px}
 @media (pointer:coarse){.ib.e,.ib.d{display:none}.acts:not(:has(.ib:not(.e):not(.d))){display:none}.eva:not(:has(.ib:not(.e):not(.d))){display:none}}
+#ec,#xf{flex:1.7}
 </style>
 </head>
 <body>
@@ -162,9 +163,27 @@ let user, trips = [], trip = null, exps = [], exch = [], evs = [], logs = [], ta
 const app = $('#app');
 const base = () => trip.cur || '₹';
 const n2 = n => (Math.round(n * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmt = n => base() + n2(n);
+const fmt = n => symb() + n2(n);
 const sub = n => db.collection(TRIPS).doc(trip.id).collection(n);
 const who = p => p === CASH ? 'Trip cash' : p;
+const CURS = ('INR|Indian Rupee|₹;USD|US Dollar|$;EUR|Euro|€;GBP|British Pound|£;AED|UAE Dirham|AED;SGD|Singapore Dollar|S$;MYR|Malaysian Ringgit|RM;THB|Thai Baht|฿;IDR|Indonesian Rupiah|Rp;VND|Vietnamese Dong|₫;HKD|Hong Kong Dollar|HK$;JPY|Japanese Yen|¥;CNY|Chinese Yuan|CN¥;KRW|South Korean Won|₩;AUD|Australian Dollar|A$;NZD|New Zealand Dollar|NZ$;CAD|Canadian Dollar|C$;CHF|Swiss Franc|CHF;LKR|Sri Lankan Rupee|Rs;NPR|Nepalese Rupee|NRs;BDT|Bangladeshi Taka|৳;MVR|Maldivian Rufiyaa|MVR;BTN|Bhutanese Ngultrum|Nu;QAR|Qatari Riyal|QAR;OMR|Omani Rial|OMR;SAR|Saudi Riyal|SAR;KWD|Kuwaiti Dinar|KWD;BHD|Bahraini Dinar|BHD;TRY|Turkish Lira|₺;EGP|Egyptian Pound|E£;ZAR|South African Rand|R;MUR|Mauritian Rupee|Rs;PHP|Philippine Peso|₱;TWD|Taiwan Dollar|NT$;MOP|Macanese Pataca|MOP$;KHR|Cambodian Riel|៛;LAK|Lao Kip|₭;MMK|Myanmar Kyat|K;BND|Brunei Dollar|B$;RUB|Russian Ruble|₽;SEK|Swedish Krona|kr;NOK|Norwegian Krone|kr;DKK|Danish Krone|kr;CZK|Czech Koruna|Kč;PLN|Polish Zloty|zł;HUF|Hungarian Forint|Ft;ISK|Icelandic Krona|kr;MAD|Moroccan Dirham|MAD;KES|Kenyan Shilling|KSh;TZS|Tanzanian Shilling|TSh;SCR|Seychelles Rupee|SR;FJD|Fijian Dollar|FJ$;MXN|Mexican Peso|MX$;BRL|Brazilian Real|R$;ARS|Argentine Peso|AR$;JOD|Jordanian Dinar|JOD;ILS|Israeli Shekel|₪').split(';').map(x => { const [c, n, s] = x.split('|'); return { c, n, s }; });
+const curInfo = c => CURS.find(x => x.c === c) || CURS.find(x => x.s === c);
+const curLabel = c => { const i = curInfo(c); return i ? `${i.c} – ${i.n} ${i.s === i.c ? '' : i.s}`.trim() : c; };
+const curOpt = c => `<option value="${esc(c)}">${esc(curLabel(c))}</option>`;
+const nm = c => { const i = curInfo(c); return i ? ` (${i.n})` : ''; };
+const symb = () => trip.sym || (curInfo(trip.cur) || {}).s || trip.cur || '₹';
+const AIRPORTS = ('DEL|Delhi|Indira Gandhi International;BOM|Mumbai|Chhatrapati Shivaji Maharaj International;BLR|Bengaluru|Kempegowda International;MAA|Chennai|Chennai International;CCU|Kolkata|Netaji Subhas Chandra Bose International;HYD|Hyderabad|Rajiv Gandhi International;AMD|Ahmedabad|Sardar Vallabhbhai Patel International;PNQ|Pune|Pune Airport;GOI|Goa|Dabolim Airport;GOX|Goa (Mopa)|Manohar International;COK|Kochi|Cochin International;TRV|Thiruvananthapuram|Trivandrum International;JAI|Jaipur|Jaipur International;LKO|Lucknow|Chaudhary Charan Singh International;ATQ|Amritsar|Sri Guru Ram Dass Jee International;IXC|Chandigarh|Chandigarh International;GAU|Guwahati|Lokpriya Gopinath Bordoloi International;PAT|Patna|Jay Prakash Narayan International;BBI|Bhubaneswar|Biju Patnaik International;IXR|Ranchi|Birsa Munda Airport;NAG|Nagpur|Dr. Babasaheb Ambedkar International;IDR|Indore|Devi Ahilya Bai Holkar;BHO|Bhopal|Raja Bhoj Airport;VNS|Varanasi|Lal Bahadur Shastri;SXR|Srinagar|Sheikh ul-Alam International;IXB|Bagdogra|Bagdogra Airport;IXJ|Jammu|Jammu Airport;IXL|Leh|Kushok Bakula Rimpochee;UDR|Udaipur|Maharana Pratap Airport;JDH|Jodhpur|Jodhpur Airport;CJB|Coimbatore|Coimbatore International;IXM|Madurai|Madurai Airport;VTZ|Visakhapatnam|Visakhapatnam Airport;IXE|Mangaluru|Mangaluru International;CCJ|Kozhikode|Calicut International;IXZ|Port Blair|Veer Savarkar International;DED|Dehradun|Jolly Grant Airport;RPR|Raipur|Swami Vivekananda Airport;STV|Surat|Surat Airport;AYJ|Ayodhya|Maharishi Valmiki Airport;SIN|Singapore|Changi Airport;KUL|Kuala Lumpur|Kuala Lumpur International;BKK|Bangkok|Suvarnabhumi Airport;DMK|Bangkok|Don Mueang International;HKT|Phuket|Phuket International;CNX|Chiang Mai|Chiang Mai International;USM|Koh Samui|Samui Airport;HKG|Hong Kong|Hong Kong International;DPS|Bali|Ngurah Rai International;CGK|Jakarta|Soekarno-Hatta International;SUB|Surabaya|Juanda International;LOP|Lombok|Lombok International;SGN|Ho Chi Minh City|Tan Son Nhat International;HAN|Hanoi|Noi Bai International;DAD|Da Nang|Da Nang International;PQC|Phu Quoc|Phu Quoc International;CXR|Nha Trang|Cam Ranh International;MNL|Manila|Ninoy Aquino International;CEB|Cebu|Mactan-Cebu International;ICN|Seoul|Incheon International;NRT|Tokyo|Narita International;HND|Tokyo|Haneda Airport;KIX|Osaka|Kansai International;PEK|Beijing|Capital International;PVG|Shanghai|Pudong International;CAN|Guangzhou|Baiyun International;TPE|Taipei|Taoyuan International;MFM|Macau|Macau International;LGK|Langkawi|Langkawi International;PEN|Penang|Penang International;BKI|Kota Kinabalu|Kota Kinabalu International;REP|Siem Reap|Siem Reap-Angkor International;PNH|Phnom Penh|Phnom Penh International;RGN|Yangon|Yangon International;VTE|Vientiane|Wattay International;DXB|Dubai|Dubai International;DWC|Dubai|Al Maktoum International;AUH|Abu Dhabi|Zayed International;SHJ|Sharjah|Sharjah International;DOH|Doha|Hamad International;MCT|Muscat|Muscat International;KWI|Kuwait|Kuwait International;BAH|Bahrain|Bahrain International;RUH|Riyadh|King Khalid International;JED|Jeddah|King Abdulaziz International;CMB|Colombo|Bandaranaike International;MLE|Male|Velana International;KTM|Kathmandu|Tribhuvan International;DAC|Dhaka|Hazrat Shahjalal International;PBH|Paro|Paro International;LHR|London|Heathrow Airport;LGW|London|Gatwick Airport;CDG|Paris|Charles de Gaulle;FRA|Frankfurt|Frankfurt Airport;AMS|Amsterdam|Schiphol Airport;ZRH|Zurich|Zurich Airport;FCO|Rome|Leonardo da Vinci-Fiumicino;MXP|Milan|Malpensa Airport;MAD|Madrid|Adolfo Suarez Madrid-Barajas;BCN|Barcelona|El Prat;IST|Istanbul|Istanbul Airport;MUC|Munich|Munich Airport;VIE|Vienna|Vienna International;JFK|New York|John F. Kennedy International;EWR|Newark|Newark Liberty International;LAX|Los Angeles|Los Angeles International;SFO|San Francisco|San Francisco International;ORD|Chicago|O\'Hare International;YYZ|Toronto|Pearson International;SYD|Sydney|Kingsford Smith;MEL|Melbourne|Tullamarine;AKL|Auckland|Auckland Airport;JNB|Johannesburg|O. R. Tambo International;NBO|Nairobi|Jomo Kenyatta International;CAI|Cairo|Cairo International;MRU|Mauritius|Sir Seewoosagur Ramgoolam International;SEZ|Seychelles|Mahe International').split(';').map(x => { const [c, city, name] = x.split('|'); return { c, city, name, v: `${city} (${c}) – ${name}` }; });
+const apShort = v => ((v || '').match(/^(.*?\([A-Z0-9]{3}\))/) || [0, v || ''])[1];
+const apRest = v => (v || '').slice(apShort(v).length).replace(/^\s*[–-]\s*/, '');
+document.body.insertAdjacentHTML('beforeend', `<datalist id="apl">${AIRPORTS.map(a => `<option value="${esc(a.v)}"></option>`).join('')}</datalist>`);
+function fixAp(el) {   // typed a code or city -> fill the full airport name
+  if (evT !== 'flight') return;
+  const q = el.value.trim().toLowerCase(); if (!q) return;
+  let m = AIRPORTS.find(a => a.v.toLowerCase() === q) || AIRPORTS.find(a => a.c.toLowerCase() === q);
+  if (!m) { const l = AIRPORTS.filter(a => a.city.toLowerCase() === q); if (l.length === 1) m = l[0]; }
+  if (!m) { const l = AIRPORTS.filter(a => a.v.toLowerCase().includes(q)); if (l.length === 1) m = l[0]; }
+  if (m) el.value = m.v;
+}
 const myName = () => user && (user.displayName || user.email);
 const photoImg = (u, cls) => `<div class="av ${cls || ''}"><img src="${esc(u)}" referrerpolicy="no-referrer" alt=""></div>`;
 const initial = (n, cls) => `<div class="av ${cls || ''}">${esc((n || '?')[0].toUpperCase())}</div>`;
@@ -215,8 +234,9 @@ function renderLogin() {
 function renderTrips() {
   trip = null;
   app.innerHTML = `<div class="top"><div class="me">${myAvatar()}<div><h1>My Trips</h1><div class="mu">${esc(myName())}</div></div></div><button class="g" onclick="auth.signOut()">Sign out</button></div>
-  <div class="card"><h2>New trip</h2><div class="row">
-    <input id="tn" placeholder="Trip name (e.g. Bali 2027)"><input id="tc" placeholder="Home currency" value="₹" style="max-width:110px">
+  <div class="card"><h2>New trip</h2>
+    <div class="row"><input id="tn" placeholder="Trip name (e.g. Bali 2027)"></div>
+    <div class="row"><select id="tc">${CURS.map(x => `<option value="${x.c}" ${x.c === 'INR' ? 'selected' : ''}>${esc(curLabel(x.c))}</option>`).join('')}</select>
     <button class="p" onclick="createTrip()">Create</button></div></div>
   ${installCard()}<div class="card"><h2>Your trips</h2>${trips.length ? trips.map(t =>
     `<div class="item" style="cursor:pointer" onclick="openTrip('${t.id}')"><b>${esc(t.name)}</b><span class="mu">${t.members.length} people ›</span></div>`).join('')
@@ -226,7 +246,7 @@ function renderTrips() {
 async function createTrip() {
   const name = $('#tn').value.trim(); if (!name) return;
   const me = user.displayName || user.email;
-  const r = await db.collection(TRIPS).add({ name, cur: $('#tc').value.trim() || '₹', owner: user.uid,
+  const r = await db.collection(TRIPS).add({ name, cur: $('#tc').value, sym: (curInfo($('#tc').value) || {}).s || $('#tc').value, owner: user.uid,
     members: [me], memberUids: [user.uid], created: Date.now() });
   openTrip(r.id);
 }
@@ -352,7 +372,7 @@ function render(force) {
       <div class="qk">${QUICK.map(([i, n]) => `<button class="q" onclick="qk('${i}','${n}',this)">${i} ${n}</button>`).join('')}</div>
       <div class="row"><input id="ed" placeholder="What was it for?"></div>
       <div class="row"><input id="ea" type="number" inputmode="decimal" placeholder="Amount" oninput="exCalc('a')">
-        <select id="ec" onchange="exCur();exCalc('a')">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
+        <select id="ec" onchange="exCur();exCalc('a')">${currencies().map(curOpt).join('')}</select></div>
       <div id="cb" class="mu" style="margin:-2px 0 8px"></div>
       <div id="fxr"><div class="row"><input id="er" type="number" inputmode="decimal" placeholder="Rate: 1 unit = ? ${esc(B)}" oninput="exCalc('r')">
         <input id="en" type="number" inputmode="decimal" placeholder="Net paid in ${esc(B)}" oninput="exCalc('n')"></div>
@@ -379,10 +399,10 @@ function render(force) {
       ${acts('exchanges', x.id, x.hasImg, x.tallied)}</div>`)).join('') : '<p class="mu">Empty.</p>'}</div>`
     + sheetHtml(edit && edit.col === 'exchanges' ? 'Edit exchange' : 'New exchange', `
       <div class="row"><input id="xd" type="date" value="${today()}"><select id="xp">${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} exchanged</option>`).join('')}</select></div>
-      <div class="row"><select id="xf" onchange="fxLbl()">${currencies().map(c => `<option>${esc(c)}</option>`).join('')}</select>
+      <div class="row"><select id="xf" onchange="fxLbl()">${currencies().map(curOpt).join('')}</select>
         <input id="xfa" type="number" inputmode="decimal" placeholder="Amount given" oninput="fxCalc('f')"></div>
       <div class="row"><input id="xt" list="cl" placeholder="To currency (e.g. USD)" style="text-transform:uppercase" oninput="fxLbl()">
-        <datalist id="cl">${['USD', 'EUR', 'GBP', 'AED', 'THB', 'SGD', 'IDR', 'JPY', 'CHF', 'AUD'].map(c => `<option>${c}</option>`).join('')}</datalist>
+        <datalist id="cl">${CURS.map(x => `<option value="${x.c}" label="${esc(x.n)} ${esc(x.s)}"></option>`).join('')}</datalist>
         </div>
       <div class="row"><input id="xr" type="number" inputmode="decimal" placeholder="Exchange rate" oninput="fxCalc('r')"></div>
       <div id="xrl" class="mu" style="margin-bottom:8px"></div>
@@ -406,8 +426,8 @@ function render(force) {
       <div class="row"><input id="vd" type="date" value="${today()}"><input id="vtm" type="time"></div>
       <div class="mu" id="vel">Arrives (optional)</div>
       <div class="row"><input id="vd2" type="date"><input id="vtm2" type="time"></div>
-      <div class="row"><input id="vf" placeholder="From"><input id="vto" placeholder="To"></div>
-      <div class="row"><input id="vr" placeholder="Booking / PNR"></div>
+      <div class="row"><input id="vf" placeholder="From" autocomplete="off" onchange="fixAp(this)"><input id="vto" placeholder="To" autocomplete="off" onchange="fixAp(this)"></div>
+      <div class="row"><input id="vr" placeholder="Booking / PNR" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
       <div class="row"><textarea id="vn" rows="2" placeholder="Notes (address, terminal, phone...)"></textarea></div>
       <div class="row"><label class="up">📷 Ticket / booking photo<input id="ei" type="file" accept="image/*" hidden onchange="pickImg(this)"></label><span id="eip" class="mu"></span><button class="g" id="eir" style="display:none" onclick="rmImg()">remove</button></div>
       <img id="eit" class="th" style="display:none">
@@ -482,7 +502,18 @@ function qk(i, n, el) {   // quick header: fills the description, remembers the 
   qcat = i; document.querySelectorAll('.q').forEach(b => b.classList.toggle('on', b === el)); $('#ea').focus();
 }
 function exCur() { const f = $('#fxr'); if (f) f.style.display = $('#ec').value === base() ? 'none' : ''; cashHint(); }
-function exMethod() { const m = $('#em'); if (m) { $('#ep').style.display = m.value === 'pool' ? 'none' : ''; cashHint(); } }
+function allCurs() {
+  const used = currencies(), codes = new Set(used.map(c => (curInfo(c) || { c }).c));
+  return used.concat(CURS.filter(x => !codes.has(x.c)).map(x => x.c));
+}
+function fillCurs() {   // card or own cash: any currency; trip cash: only currencies you have exchanged
+  const sel = $('#ec'); if (!sel) return;
+  const cur = sel.value, all = $('#em').value !== 'pool', used = currencies();
+  sel.innerHTML = all ? `<optgroup label="Used in this trip">${used.map(curOpt).join('')}</optgroup><optgroup label="All currencies">${allCurs().slice(used.length).map(curOpt).join('')}</optgroup>` : used.map(curOpt).join('');
+  if (![...sel.options].some(o => o.value === cur)) sel.add(new Option(curLabel(cur), cur));
+  sel.value = cur;
+}
+function exMethod() { const m = $('#em'); if (m) { $('#ep').style.display = m.value === 'pool' ? 'none' : ''; fillCurs(); exCur(); } }
 function exCalc(src) {   // amount x rate = net paid, in either direction
   const a = $('#ea'), r = $('#er'), n = $('#en'), A = parseFloat(a.value), R = parseFloat(r.value), N = parseFloat(n.value);
   if (src === 'n') { if (A > 0 && N > 0) r.value = +(N / A).toFixed(4); }
@@ -544,7 +575,7 @@ async function delDoc(col, id) {
 // Rate means: 1 [to currency] = rate [from currency]  (e.g. 1 USD = 83.50 ₹)
 function fxLbl() {
   const f = $('#xf').value, t = ($('#xt').value || '?').toUpperCase();
-  $('#xrl').textContent = `Rate: 1 ${t} = ? ${f}. Enter amount, rate and commission and the net received is calculated. Edit the net received and the rate updates.`;
+  $('#xrl').textContent = `Rate: 1 ${t}${nm(t)} = ? ${f}${nm(f)}. Enter amount, rate and commission and the net received is calculated. Edit the net received and the rate updates.`;
 }
 function fxCom() { const F = parseFloat($('#xfa').value) || 0, c = parseFloat($('#xc').value) || 0; return $('#xct').value === '%' ? F * c / 100 : c; }
 function fxCalc(src) {   // net received = (amount given - commission) / rate
@@ -593,7 +624,7 @@ function startEdit(col, id) {
   ({ expenses: fillExp, exchanges: fillFx, events: fillEv })[col](o);
 }
 function fillExp(e) {
-  const ec = $('#ec'); if (![...ec.options].some(o => o.value === e.cur)) ec.add(new Option(e.cur));
+  const ec = $('#ec'); if (![...ec.options].some(o => o.value === e.cur)) ec.add(new Option(curLabel(e.cur), e.cur));
   $('#ed').value = e.desc; $('#ea').value = e.amount; ec.value = e.cur; exCur();
   if (e.rate > 0) { $('#er').value = e.rate; $('#en').value = +(e.amount * e.rate).toFixed(2); }
   $('#em').value = e.method || (e.paidBy === CASH ? 'pool' : 'cash'); if (e.paidBy !== CASH) $('#ep').value = e.paidBy; exMethod();
@@ -608,7 +639,7 @@ function fillExp(e) {
   updRem();
 }
 function fillFx(x) {
-  const f = $('#xf'); if (![...f.options].some(o => o.value === x.from)) f.add(new Option(x.from));
+  const f = $('#xf'); if (![...f.options].some(o => o.value === x.from)) f.add(new Option(curLabel(x.from), x.from));
   $('#xd').value = x.date; $('#xp').value = x.paidBy; f.value = x.from; $('#xfa').value = x.fromAmt; $('#xt').value = x.to;
   $('#xta').value = x.toAmt;
   const newer = x.commission !== undefined;
@@ -677,10 +708,10 @@ function evInner(v, past, next) {
   const nights = stay && v.endDate ? dayDiff(v.endDate, v.date) : 0;
   return `<div class="ev ${past ? 'past' : ''} ${next ? 'next' : ''}">
     <div class="evh"><span class="evi">${ic}</span><div class="grow"><b>${esc(v.title)}</b><div class="mu">${nm}${nights > 0 ? ` · ${nights} night${nights > 1 ? 's' : ''}` : ''}</div></div><span class="badge">${evWhen(v)}</span></div>
-    ${v.from || v.to ? `<div class="route"><b>${esc(v.from || '')}</b>${v.to ? ' <span>→</span> <b>' + esc(v.to) + '</b>' : ''}</div>` : ''}
+    ${v.from || v.to ? `<div class="route"><b>${esc(apShort(v.from))}</b>${v.to ? ' <span>→</span> <b>' + esc(apShort(v.to)) + '</b>' : ''}</div>${apRest(v.from) || apRest(v.to) ? `<div class="mu" style="margin:-4px 0 6px">${esc(apRest(v.from))}${v.to ? ' → ' + esc(apRest(v.to)) : ''}</div>` : ''}` : ''}
     <div class="evt"><span class="mu">${stay ? 'Check-in' : tr ? 'Departs' : 'Starts'}</span> ${fmtD(v.date)}${v.time ? ' · ' + v.time : ''}</div>
     ${v.endDate || v.endTime ? `<div class="evt"><span class="mu">${stay ? 'Check-out' : tr ? 'Arrives' : 'Ends'}</span> ${fmtD(v.endDate || v.date)}${v.endTime ? ' · ' + v.endTime : ''}</div>` : ''}
-    ${v.ref ? `<span class="chip">Ref: ${esc(v.ref)}</span>` : ''}
+    ${v.ref ? `<span class="chip">Ref: ${esc(String(v.ref).toUpperCase())}</span>` : ''}
     ${v.notes ? `<div class="mu" style="margin-top:6px;white-space:pre-wrap">${esc(v.notes)}</div>` : ''}
     <div class="eva">${acts('events', v.id, v.hasImg, false)}</div></div>`;
 }
@@ -691,7 +722,9 @@ function evType(k) {
   $('#vsl').textContent = k === 'stay' ? 'Check-in' : tr ? 'Departs' : 'Starts';
   $('#vel').textContent = (k === 'stay' ? 'Check-out' : tr ? 'Arrives' : 'Ends') + ' (optional)';
   $('#vto').style.display = tr ? '' : 'none';
-  $('#vf').placeholder = k === 'stay' ? 'Address / area' : tr ? 'From' : 'Place';
+  ['#vf', '#vto'].forEach(id => k === 'flight' ? $(id).setAttribute('list', 'apl') : $(id).removeAttribute('list'));
+  $('#vto').placeholder = k === 'flight' ? 'To: city or airport code' : 'To';
+  $('#vf').placeholder = k === 'stay' ? 'Address / area' : k === 'flight' ? 'From: city or airport code' : tr ? 'From' : 'Place';
   $('#vt').placeholder = k === 'flight' ? 'e.g. IndiGo 6E 123' : k === 'stay' ? 'Hotel / stay name' : 'Title';
 }
 async function addEv() {
@@ -700,6 +733,7 @@ async function addEv() {
   const D = firebase.firestore.FieldValue.delete(), f = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (edit ? { [k]: D } : {}); };
   const data = { type: evT, title, date, ...f('#vtm', 'time'), ...f('#vd2', 'endDate'), ...f('#vtm2', 'endTime'), ...f('#vf', 'from'),
     ...(isTrip(evT) ? f('#vto', 'to') : (edit ? { to: D } : {})), ...f('#vr', 'ref'), ...f('#vn', 'notes'), ...imgFlag(D) };
+  if (typeof data.ref === 'string') data.ref = data.ref.toUpperCase();
   const ref = edit ? sub('events').doc(edit.id) : sub('events').doc();
   await imgSave(ref.id);
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
