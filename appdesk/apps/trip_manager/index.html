@@ -130,11 +130,23 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .dt{position:fixed;left:0;right:0;bottom:0;z-index:9;max-width:720px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:8px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease}
 .dt.open{transform:none}
 .kv{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--ln)}.kv:last-child{border:0}
-.kv>span:first-child{color:var(--mu);flex:0 0 auto}.kv b{text-align:right;font-weight:600;word-break:break-word}
+.kv>span:first-child{color:var(--mu);flex:1 1 0;min-width:0;overflow-wrap:anywhere}.kv b{text-align:right;font-weight:600;flex:0 1 auto;max-width:65%;overflow-wrap:break-word}
 .dtbig{font-size:26px;font-weight:700;letter-spacing:-.3px;word-break:break-word}
 .dim{display:block;max-width:100%;max-height:260px;margin:12px auto 0;border-radius:12px}
 .dbtn{color:var(--bad);border-color:var(--bad);background:none;font-weight:600}
 [data-dt]{cursor:pointer}
+.num{white-space:nowrap}
+.rx{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--ln);cursor:pointer}.rx:last-child{border:0}
+.rl{flex:1;min-width:0}.rl b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.rr{text-align:right;white-space:nowrap}
+.pill{border:1px solid var(--ac);color:var(--ac);background:none;border-radius:14px;padding:3px 10px;font-size:13px;font-weight:600;margin-left:6px}
+.ln{gap:10px;align-items:center}.ln>span:first-child{flex:1;min-width:0}
+.sheet,.dt,.ov{overscroll-behavior:contain}
+.bkl{display:none}
+@media (hover:hover) and (pointer:fine){
+  .hd button.bk{width:auto;padding:8px 16px 8px 12px;border:1px solid var(--ac);background:var(--card);border-radius:20px;font-size:16px;font-weight:600;color:var(--ac)}
+  .hd button.bk:hover{background:var(--ac);color:#fff}
+  .bkl{display:inline;font-size:15px}.hd .rt{min-width:40px}
+}
 </style>
 </head>
 <body>
@@ -170,7 +182,7 @@ const pad2 = x => String(x).padStart(2, '0');
 const nowParts = () => { const n = new Date(), d = `${n.getFullYear()}-${pad2(n.getMonth() + 1)}-${pad2(n.getDate())}`; return { d, k: `${d} ${pad2(n.getHours())}:${pad2(n.getMinutes())}` }; };
 const today = () => nowParts().d;
 const CASH = '__cash';
-let user, trips = [], trip = null, exps = [], exch = [], evs = [], logs = [], tab = 'dash', unsubT, unsubE, unsubX, unsubV, unsubG, unsubList;
+let user, trips = [], trip = null, exps = [], exch = [], evs = [], logs = [], sets = [], tab = 'dash', unsubT, unsubE, unsubX, unsubV, unsubG, unsubS, unsubList;
 const app = $('#app');
 const base = () => trip.cur || '₹';
 const n2 = n => (Math.round(n * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -209,12 +221,12 @@ function logIt(action, kind, text, tid) {   // activity log: who did what, when
   const id = tid || (trip && trip.id); if (!id) return;
   db.collection(TRIPS).doc(id).collection('logs').add({ ts: Date.now(), uid: user.uid, name: myName(), action, kind, text }).catch(() => {});
 }
-const KIND = { expenses: 'expense', exchanges: 'exchange', events: 'plan' };
+const KIND = { expenses: 'expense', exchanges: 'exchange', events: 'plan', settlements: 'settlement' };
 function descOf(col, o) {
   if (!o) return '';
-  return col === 'expenses' ? `${o.desc} · ${o.cur} ${n2(o.amount)}` : col === 'exchanges' ? `${o.from} ${n2(o.fromAmt)} → ${o.to} ${n2(o.toAmt)}` : o.title;
+  return col === 'expenses' ? `${o.desc} · ${o.cur} ${n2(o.amount)}` : col === 'exchanges' ? `${o.from} ${n2(o.fromAmt)} → ${o.to} ${n2(o.toAmt)}` : col === 'settlements' ? `${o.from} → ${o.to} ${fmt(o.amount)}` : o.title;
 }
-const LOGIC = { added: '➕', edited: '✏️', deleted: '🗑️', tallied: '✅', untallied: '↩️', joined: '👋', removed: '👤', renamed: '✏️', 'wrote off': '🧾' };
+const LOGIC = { settled: '🤝', added: '➕', edited: '✏️', deleted: '🗑️', tallied: '✅', untallied: '↩️', joined: '👋', removed: '👤', renamed: '✏️', 'wrote off': '🧾' };
 const logRow = l => `<div class="item"><div class="lgr">${avatar(l.name)}<div class="grow"><div>${LOGIC[l.action] || '•'} <b>${esc(l.name)}</b> ${esc(l.action)} ${esc(l.kind)}</div><div class="mu">${esc(l.text || '')}</div></div></div>
   <div class="mu" style="white-space:nowrap;text-align:right">${new Date(l.ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div></div>`;
 
@@ -278,15 +290,16 @@ async function joinTrip(id) {
 }
 
 function openTrip(id) {
-  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); tab = 'dash'; exps = []; exch = []; evs = []; logs = [];
+  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); unsubS && unsubS(); tab = 'dash'; exps = []; exch = []; evs = []; logs = []; sets = [];
   const t = db.collection(TRIPS).doc(id);
   unsubT = t.onSnapshot(d => { trip = { id, ...d.data() }; syncPhoto(); render(); });
   unsubE = t.collection('expenses').orderBy('date', 'desc').onSnapshot(s => { exps = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubX = t.collection('exchanges').orderBy('date', 'desc').onSnapshot(s => { exch = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubV = t.collection('events').orderBy('date').onSnapshot(s => { evs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
+  unsubS = t.collection('settlements').orderBy('date', 'desc').onSnapshot(s => { sets = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubG = t.collection('logs').orderBy('ts', 'desc').limit(100).onSnapshot(s => { logs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
 }
-function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); trip = null; renderTrips(); }
+function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); unsubS && unsubS(); trip = null; renderTrips(); }
 function setTab(t) { tab = t; sheet = false; edit = null; render(true); window.scrollTo(0, 0); }
 
 /* ---------- currency store maths ---------- */
@@ -326,6 +339,7 @@ function balances() {
     if (x.fee) ms.forEach(m => { add(b, m, -x.fee / ms.length); add(share, m, x.fee / ms.length); });
   });
   // exchanged cash that was funded but not yet spent is not a cost, so remove it from "paid" view only via cash expenses
+  sets.forEach(x => { add(b, x.from, x.amount); add(b, x.to, -x.amount); });   // payments and write-offs both clear what was owed
   return { b, paid, share };
 }
 function settle(b) {
@@ -353,8 +367,8 @@ const TABS = [
   ['fx', 'Currency', '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'],
   ['mem', 'People', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-2-5-4-5.5"/>']];
 let sheet = false, edit = null, pendingImg = null, pendingImgDel = false;
-function openSheet() { edit = null; sheet = true; $('.sheet').classList.add('open'); $('.bd').classList.add('on'); }
-function closeSheet() { sheet = false; edit = null; linkEv = null; pendingImg = null; pendingImgDel = false; qcat = ''; setTimeout(() => { if (!sheet) render(true); }, 260); $('.sheet') && $('.sheet').classList.remove('open'); $('.bd') && $('.bd').classList.remove('on'); }
+function openSheet() { edit = null; sheet = true; $('.sheet').classList.add('open'); $('.bd').classList.add('on'); syncLock(); }
+function closeSheet() { sheet = false; edit = null; linkEv = null; pendingImg = null; pendingImgDel = false; qcat = ''; setTimeout(() => { if (!sheet) render(true); }, 260); $('.sheet') && $('.sheet').classList.remove('open'); $('.bd') && $('.bd').classList.remove('on'); syncLock(); }
 const sheetHtml = (title, inner) => `<div class="bd ${sheet ? 'on' : ''}" onclick="closeSheet()"></div>
   <div class="sheet ${sheet ? 'open' : ''}"><div class="grab"></div><div class="sh-t"><h2>${title}</h2><button class="g" onclick="closeSheet()">Close</button></div>${inner}</div>
   <button class="fab" onclick="openSheet()">+</button>`;
@@ -473,9 +487,10 @@ function render(force) {
   } else if (tab === 'dash') {
     const { b, paid, share } = balances(), st = settle(b), me = trip.members.find(m => m === myName());
     const total = exps.concat(feeRows()).reduce((t, e) => t + e.amount * erate(e), 0), mine = me ? (b[me] || 0) : 0;
+    const sb = (f, t, am) => `<button class="pill" onclick="openSettle(${trip.members.indexOf(f)},${trip.members.indexOf(t)},${+am.toFixed(2)})">Settle</button>`;
     const lines = m => st.filter(([f, t]) => f === m || t === m).map(([f, t, am]) => f === m
-      ? `<div class="ln"><span class="neg">Pays <b>${esc(t)}</b></span><b>${fmt(am)}</b></div>`
-      : `<div class="ln"><span class="pos">Gets from <b>${esc(f)}</b></span><b>${fmt(am)}</b></div>`).join('');
+      ? `<div class="ln"><span class="neg">Pays <b>${esc(t)}</b></span><span class="num"><b>${fmt(am)}</b> ${sb(f, t, am)}</span></div>`
+      : `<div class="ln"><span class="pos">Gets from <b>${esc(f)}</b></span><span class="num"><b>${fmt(am)}</b> ${sb(f, t, am)}</span></div>`).join('');
     body = `<div class="card prof">${avatar(me || myName(), true)}<div class="grow"><b>${esc(user.displayName || myName())}</b><div class="mu">${esc(user.email || '')}</div></div>
       <div style="text-align:right">${me ? `<div class="mu">${mine > 0.005 ? 'You get back' : mine < -0.005 ? 'You owe' : 'All settled'}</div>${Math.abs(mine) > 0.005 ? `<b class="big2 ${mine > 0 ? 'pos' : 'neg'}">${fmt(Math.abs(mine))}</b>` : ''}` : ''}</div></div>
     <div class="hero"><div class="mu">Total trip spend</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>${balBar()}
@@ -483,6 +498,8 @@ function render(force) {
     ${trip.members.slice().sort((x, y) => (b[y] || 0) - (b[x] || 0)).map(m => `<div class="card pc" data-dt="person:${trip.members.indexOf(m)}"><div class="prof">${avatar(m)}<div class="grow"><b>${esc(m)}</b>${m === me ? ' <span class="chip" style="margin:0">You</span>' : ''}
       <div class="mu">Paid ${fmt(paid[m] || 0)} · Share ${fmt(share[m] || 0)}</div></div>
       <b class="${(b[m] || 0) >= 0 ? 'pos' : 'neg'}">${(b[m] || 0) >= 0 ? '+' : '−'}${fmt(Math.abs(b[m] || 0))}</b></div>${lines(m) ? `<div class="lns">${lines(m)}</div>` : ''}</div>`).join('')}
+    ${sets.length ? `<div class="sec">Settlements &amp; write-offs</div><div class="card">${sets.slice(0, 20).map(x => `<div class="item"><div class="av">${x.kind === 'writeoff' ? '🧾' : '🤝'}</div><div class="grow"><b>${esc(x.from)} → ${esc(x.to)}</b><div class="mu">${x.kind === 'writeoff' ? 'Written off' : 'Paid'} · ${esc(fmtD(x.date))}${x.note ? ' · ' + esc(x.note) : ''}</div></div><b class="num">${fmt(x.amount)}</b><button class="ib" style="color:var(--bad)" onclick="delDoc('settlements','${x.id}')">${I_DEL}</button></div>`).join('')}</div>` : ''}
+    <button style="width:100%;margin-bottom:12px" onclick="openSettle(-1,-1,0)">＋ Record settlement / write-off</button>
     <div class="sec">Recent activity</div>
     <div class="card">${logs.length ? logs.slice(0, 40).map(logRow).join('') : '<p class="mu">No activity yet.</p>'}</div>
     <button style="width:100%;margin-bottom:12px" onclick="exportCSV()">Export CSV</button>`;
@@ -493,11 +510,12 @@ function render(force) {
       <button class="p" onclick="copyLink()">Copy invite link</button></div>
     <button style="width:100%;margin-bottom:12px" onclick="renTrip()">Rename trip</button>`;
   }
-  app.innerHTML = `<div class="hd"><button class="g" onclick="back()">‹</button><h1>${esc(trip.name)}</h1><span class="rt">${myAvatar()}</span></div>${body}
+  app.innerHTML = `<div class="hd"><button class="g bk" onclick="back()">‹<span class="bkl"> Trips</span></button><h1>${esc(trip.name)}</h1><span class="rt">${myAvatar()}</span></div>${body}
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
   if (tab === 'exp') { updRem(); exCur(); exMethod(); }
   if (tab === 'fx') fxLbl();
   if (tab === 'ev') { evType(evT); syncEnd('v'); }
+  syncLock();
 }
 
 /* ---------- expenses ---------- */
@@ -782,7 +800,7 @@ async function writeOff(c) {
 }
 
 /* ---------- edit / invoices / members ---------- */
-const lists = () => ({ expenses: exps, exchanges: exch, events: evs });
+const lists = () => ({ expenses: exps, exchanges: exch, events: evs, settlements: sets });
 function startEdit(col, id) {
   tab = { expenses: 'exp', exchanges: 'fx', events: 'ev' }[col];   // open the form on the right tab (details can be opened from anywhere)
   edit = { col, id }; pendingImg = null; pendingImgDel = false; sheet = true; render(true);
@@ -947,13 +965,14 @@ async function renMember(i) {   // renames everywhere: members, who paid, splits
     if (x.feeSplit && x.feeSplit.includes(old)) u.feeSplit = x.feeSplit.map(m => m === old ? nn : m);
     if (Object.keys(u).length) batch.update(tr.collection('exchanges').doc(x.id), u);
   });
+  sets.forEach(x => { const u = {}; if (x.from === old) u.from = nn; if (x.to === old) u.to = nn; if (Object.keys(u).length) batch.update(tr.collection('settlements').doc(x.id), u); });
   await batch.commit();
   logIt('renamed', 'member', `${old} → ${nn}`);
 }
 async function delMember(i) {
   const m = trip.members[i];
   if (trip.members.length <= 1) return alert('A trip needs at least one member.');
-  if (exps.some(e => e.paidBy === m || m in e.split) || exch.some(x => x.paidBy === m || (x.feeSplit || []).includes(m)))
+  if (exps.some(e => e.paidBy === m || m in e.split) || exch.some(x => x.paidBy === m || (x.feeSplit || []).includes(m)) || sets.some(x => x.from === m || x.to === m))
     return alert(m + ' is used in expenses or exchanges. Edit or delete those entries first (or rename the member instead).');
   if (confirm('Remove ' + m + ' from this trip?')) { await db.collection(TRIPS).doc(trip.id).update({ members: firebase.firestore.FieldValue.arrayRemove(m) }); logIt('removed', 'member', m); }
 }
@@ -1026,12 +1045,13 @@ const dtActs = (col, id) => `<div class="row" style="margin-top:14px"><button cl
 function dtDo(kind, col, id) { closeDt(); setTimeout(() => kind === 'edit' ? startEdit(col, id) : delDoc(col, id), 150); }
 function closeDt() {
   const d = $('#dt'), b = $('#dtbd'); if (!d) return;
-  d.classList.remove('open'); b && b.classList.remove('on');
+  d.classList.remove('open'); b && b.classList.remove('on'); dtOn = false; syncLock();
   setTimeout(() => { d.remove(); b && b.remove(); }, 260);
 }
 function dtOpen(title, body, actions, img) {
   document.querySelectorAll('#dt,#dtbd').forEach(x => x.remove());
   document.body.insertAdjacentHTML('beforeend', `<div class="bd" id="dtbd" onclick="closeDt()"></div><div class="dt" id="dt"><div class="grab"></div><div class="sh-t"><h2>${esc(title)}</h2><button class="g" onclick="closeDt()">Close</button></div>${body}<div id="dtimg"></div>${actions || ''}</div>`);
+  dtOn = true; syncLock();
   requestAnimationFrame(() => { $('#dt') && $('#dt').classList.add('open'); $('#dtbd') && $('#dtbd').classList.add('on'); });
   if (img) sub('invoices').doc(img[1]).get().then(d => { const el = $('#dtimg'); if (el && d.exists) el.innerHTML = `<img class="dim" src="${d.data().img}" onclick="viewInv('${img[1]}','${img[0]}')">`; }).catch(() => {});
 }
@@ -1063,14 +1083,15 @@ function dtPlan(v) {
 }
 function dtPerson(i) {
   const m = trip.members[i], { b, paid, share } = balances(), st = settle(b), net = b[m] || 0, me = trip.members.find(x => x === myName());
+  const sb = (f, t, am) => `<button class="pill" onclick="openSettle(${trip.members.indexOf(f)},${trip.members.indexOf(t)},${+am.toFixed(2)})">Settle</button>`;
   const lines = st.filter(([f, t]) => f === m || t === m).map(([f, t, am]) => f === m
-    ? `<div class="kv"><span class="neg">Pays ${esc(t)}</span><b>${fmt(am)}</b></div>` : `<div class="kv"><span class="pos">Gets from ${esc(f)}</span><b>${fmt(am)}</b></div>`).join('');
+    ? `<div class="kv"><span class="neg">Pays ${esc(t)}</span><b class="num">${fmt(am)} ${sb(f, t, am)}</b></div>` : `<div class="kv"><span class="pos">Gets from ${esc(f)}</span><b class="num">${fmt(am)} ${sb(f, t, am)}</b></div>`).join('');
   const inv = exps.filter(e => e.paidBy === m || m in e.split).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 10);
   return `<div class="prof">${avatar(m, true)}<div class="grow"><b style="font-size:18px">${esc(m)}</b>${m === me ? ' <span class="chip" style="margin:0">You</span>' : ''}<div class="mu">${m === me && user.email ? esc(user.email) : ''}</div></div>
     <b class="big2 ${net >= 0 ? 'pos' : 'neg'}">${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}</b></div>
   <div class="card" style="margin-top:12px">${kv('Total paid / funded', fmt(paid[m] || 0))}${kv('Total share', fmt(share[m] || 0))}${kv('Net balance', `<span class="${net >= 0 ? 'pos' : 'neg'}">${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}</span>`)}</div>
   ${lines ? `<div class="sec">Settle up</div><div class="card">${lines}</div>` : ''}
-  <div class="sec">Recent expenses</div><div class="card">${inv.length ? inv.map(e => { const r = erate(e); return `<div class="kv" data-dt="expense:${e.id}"><span>${esc(e.desc)} <span class="mu">${esc(e.date)}</span></span><b>${e.paidBy === m ? 'paid ' + fmt(e.amount * r) : ''}${e.paidBy === m && m in e.split ? ' · ' : ''}${m in e.split ? 'share ' + fmt(e.split[m] * r) : ''}</b></div>`; }).join('') : '<p class="mu">No expenses yet.</p>'}</div>`;
+  <div class="sec">Recent expenses</div><div class="card">${inv.length ? inv.map(e => { const r = erate(e); return `<div class="rx" data-dt="expense:${e.id}"><div class="rl"><b>${esc(e.desc)}</b><div class="mu">${esc(e.date)}</div></div><div class="rr">${e.paidBy === m ? `<div>paid ${fmt(e.amount * r)}</div>` : ''}${m in e.split ? `<div class="mu">share ${fmt(e.split[m] * r)}</div>` : ''}</div></div>`; }).join('') : '<p class="mu">No expenses yet.</p>'}</div>`;
 }
 function showDetail(kind, id) {
   if (kind === 'expense') { const e = exps.find(x => x.id === id); if (e) dtOpen(e.desc, dtExpense(e), dtActs('expenses', id), e.hasImg && ['expenses', id]); }
@@ -1083,6 +1104,44 @@ document.addEventListener('click', e => {
   if (!c || e.target.closest('button,a,input,select,textarea,label,.swl,.swr')) return;
   const [k, ...r] = c.dataset.dt.split(':'); showDetail(k, r.join(':'));
 });
+
+/* ---------- settle up / write off ---------- */
+let skd = 'payment';
+function skind(k) { skd = k; $('#sk1').classList.toggle('on', k === 'payment'); $('#sk2').classList.toggle('on', k === 'writeoff'); $('#skh').textContent = k === 'payment' ? 'Money was actually paid. Balances are reduced by the amount.' : 'The amount is forgiven. Balances are reduced but no payment is recorded.'; }
+function openSettle(fi, ti, amt) {
+  skd = 'payment';
+  const opts = sel => trip.members.map((m, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(m)}</option>`).join('');
+  dtOpen('Settle up / write off', `
+    <div class="mu" style="margin-bottom:6px">Who owes whom</div>
+    <div class="row"><select id="sf">${opts(fi)}</select><select id="st">${opts(ti)}</select></div>
+    <div class="mu">First person owes the second person</div>
+    <div class="row" style="margin-top:8px"><input id="sa" type="number" inputmode="decimal" placeholder="Amount in ${esc(symb())}" value="${amt > 0 ? amt : ''}"></div>
+    <div class="qk"><button class="q on" id="sk1" onclick="skind('payment')">💸 Payment received</button><button class="q" id="sk2" onclick="skind('writeoff')">🧾 Write off</button></div>
+    <div class="mu" id="skh" style="margin-bottom:8px">Money was actually paid. Balances are reduced by the amount.</div>
+    <div class="row"><input id="sd" type="date" value="${today()}"></div>
+    <div class="row"><input id="sn" placeholder="Note (UPI ref, reason...)"></div>
+    <button class="p" style="width:100%" onclick="saveSettle()">Save</button>`);
+}
+async function saveSettle() {
+  const fi = +$('#sf').value, ti = +$('#st').value, amount = parseFloat($('#sa').value);
+  if (fi === ti) return alert('Choose two different people.');
+  if (!(amount > 0)) return alert('Enter an amount.');
+  const f = trip.members[fi], t = trip.members[ti], { b } = balances();
+  const owed = settle(b).filter(([x, y]) => x === f && y === t).reduce((a, r) => a + r[2], 0);
+  if (amount > owed + 0.01 && !confirm(`${f} only owes ${t} ${fmt(owed)} right now. Record ${fmt(amount)} anyway?`)) return;
+  await sub('settlements').add({ from: f, to: t, amount, kind: skd, date: $('#sd').value || today(), note: $('#sn').value.trim(), by: user.uid, ts: Date.now() });
+  logIt(skd === 'writeoff' ? 'wrote off' : 'settled', 'balance', `${f} → ${t} ${fmt(amount)}${$('#sn').value.trim() ? ' · ' + $('#sn').value.trim() : ''}`);
+  closeDt();
+}
+
+/* ---------- lock the page behind forms and detail views ---------- */
+let lockY = 0, locked = false, dtOn = false;
+function lockScroll(on) {
+  const st = document.body.style;
+  if (on && !locked) { lockY = window.scrollY; st.position = 'fixed'; st.top = `-${lockY}px`; st.left = '0'; st.right = '0'; st.width = '100%'; locked = true; }
+  else if (!on && locked) { st.position = ''; st.top = ''; st.left = ''; st.right = ''; st.width = ''; window.scrollTo(0, lockY); locked = false; }
+}
+const syncLock = () => lockScroll(!!sheet || dtOn);
 
 /* ---------- misc ---------- */
 async function addMember() {
@@ -1102,6 +1161,7 @@ function exportCSV() {
       Object.entries(e.split).map(([k, v]) => k + ':' + v.toFixed(2)).join('; ')]))
     .concat([[], ['EXCHANGES'], ['Date', 'From', 'Given', 'To', 'Received', 'Rate', 'Charges', 'By']],
       exch.map(x => [x.date, x.from, x.fromAmt, x.to, x.toAmt, (x.fromAmt / x.toAmt).toFixed(4), x.fee || 0, x.paidBy]));
+  rows.push([], ['SETTLEMENTS'], ['Date', 'From', 'To', 'Amount', 'Type', 'Note'], ...sets.map(x => [x.date, x.from, x.to, x.amount, x.kind, x.note || '']));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' }));
   a.download = trip.name + '-expenses.csv'; a.click();
