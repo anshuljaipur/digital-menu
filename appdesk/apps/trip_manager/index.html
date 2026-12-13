@@ -106,7 +106,7 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .swc{position:relative;background:var(--card);transition:transform .22s ease;touch-action:pan-y}
 .swl,.swr{position:absolute;top:0;bottom:0;width:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#fff;font-size:12px;font-weight:600;cursor:pointer}
 .swl{left:0;background:#0f766e}.swr{right:0;background:#dc2626}
-.sw.big{border-radius:16px;margin-bottom:10px;box-shadow:var(--sh)}.sw.big .ev{margin:0;box-shadow:none}
+.sw.bigc{border-radius:16px;margin-bottom:10px;box-shadow:var(--sh)}.sw.bigc .ev{margin:0;box-shadow:none}
 .amt{text-align:right}.amt .acts{justify-content:flex-end;margin-top:4px}
 .acts{display:flex;gap:6px;align-items:center}
 .ib{width:34px;height:34px;border-radius:17px;border:0;background:var(--bg);display:inline-flex;align-items:center;justify-content:center;padding:0;color:var(--mu)}
@@ -751,7 +751,7 @@ const P_DEL = '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5
 const P_CLIP = '<path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/>';
 const I_EDIT = ico(P_EDIT), I_DEL = ico(P_DEL), I_CLIP = ico(P_CLIP);
 const acts = (col, id, img, tallied) => `<div class="acts">${img ? `<button class="ib ${tallied ? 'ok' : ''}" onclick="viewInv('${id}','${col}')">${I_CLIP}</button>` : ''}<button class="ib e" onclick="startEdit('${col}','${id}')">${I_EDIT}</button><button class="ib d" onclick="delDoc('${col}','${id}')">${I_DEL}</button></div>`;
-const swipe = (col, id, inner, big) => `<div class="sw ${big ? 'big' : ''}" data-col="${col}" data-id="${id}">
+const swipe = (col, id, inner, big) => `<div class="sw ${big ? 'bigc' : ''}" data-col="${col}" data-id="${id}">
   <div class="swl" onclick="swAct('edit',this)">${ico(P_EDIT, 22)}<span>Edit</span></div>
   <div class="swr" onclick="swAct('del',this)">${ico(P_DEL, 22)}<span>Delete</span></div>
   <div class="swc">${inner}</div></div>`;
