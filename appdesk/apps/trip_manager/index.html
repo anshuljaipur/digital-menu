@@ -147,6 +147,7 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
   .hd button.bk:hover{background:var(--ac);color:#fff}
   .bkl{display:inline;font-size:15px}.hd .rt{min-width:40px}
 }
+.card.warn{border:1px solid var(--bad)}
 </style>
 </head>
 <body>
@@ -493,12 +494,12 @@ function render(force) {
       : `<div class="ln"><span class="pos">Gets from <b>${esc(f)}</b></span><span class="num"><b>${fmt(am)}</b> ${sb(f, t, am)}</span></div>`).join('');
     body = `<div class="card prof">${avatar(me || myName(), true)}<div class="grow"><b>${esc(user.displayName || myName())}</b><div class="mu">${esc(user.email || '')}</div></div>
       <div style="text-align:right">${me ? `<div class="mu">${mine > 0.005 ? 'You get back' : mine < -0.005 ? 'You owe' : 'All settled'}</div>${Math.abs(mine) > 0.005 ? `<b class="big2 ${mine > 0 ? 'pos' : 'neg'}">${fmt(Math.abs(mine))}</b>` : ''}` : ''}</div></div>
-    <div class="hero"><div class="mu">Total trip spend</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>${balBar()}
+    <div class="hero"><div class="mu">Total trip spend</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>${balBar()}${chkCard()}
     <div class="sec">Balances</div>
     ${trip.members.slice().sort((x, y) => (b[y] || 0) - (b[x] || 0)).map(m => `<div class="card pc" data-dt="person:${trip.members.indexOf(m)}"><div class="prof">${avatar(m)}<div class="grow"><b>${esc(m)}</b>${m === me ? ' <span class="chip" style="margin:0">You</span>' : ''}
       <div class="mu">Paid ${fmt(paid[m] || 0)} · Share ${fmt(share[m] || 0)}</div></div>
       <b class="${(b[m] || 0) >= 0 ? 'pos' : 'neg'}">${(b[m] || 0) >= 0 ? '+' : '−'}${fmt(Math.abs(b[m] || 0))}</b></div>${lines(m) ? `<div class="lns">${lines(m)}</div>` : ''}</div>`).join('')}
-    ${sets.length ? `<div class="sec">Settlements &amp; write-offs</div><div class="card">${sets.slice(0, 20).map(x => `<div class="item"><div class="av">${x.kind === 'writeoff' ? '🧾' : '🤝'}</div><div class="grow"><b>${esc(x.from)} → ${esc(x.to)}</b><div class="mu">${x.kind === 'writeoff' ? 'Written off' : 'Paid'} · ${esc(fmtD(x.date))}${x.note ? ' · ' + esc(x.note) : ''}</div></div><b class="num">${fmt(x.amount)}</b><button class="ib" style="color:var(--bad)" onclick="delDoc('settlements','${x.id}')">${I_DEL}</button></div>`).join('')}</div>` : ''}
+    ${sets.length ? `<div class="sec">Settlements &amp; write-offs</div><div class="card">${sets.slice(0, 20).map(x => `<div class="item"><div class="av">${x.kind === 'writeoff' ? '🧾' : '🤝'}</div><div class="grow"><b>${esc(x.from)} → ${esc(x.to)}</b><div class="mu">${x.kind === 'writeoff' ? 'Written off' : 'Paid'} · ${esc(fmtD(x.date))}${x.note ? ' · ' + esc(x.note) : ''}${x.dueBefore != null ? `<br>Due ${fmt(x.dueBefore)} → <b>${fmt(x.dueAfter)}</b>` : ''}</div></div><b class="num">${fmt(x.amount)}</b><button class="ib" style="color:var(--bad)" onclick="delDoc('settlements','${x.id}')">${I_DEL}</button></div>`).join('')}</div>` : ''}
     <button style="width:100%;margin-bottom:12px" onclick="openSettle(-1,-1,0)">＋ Record settlement / write-off</button>
     <div class="sec">Recent activity</div>
     <div class="card">${logs.length ? logs.slice(0, 40).map(logRow).join('') : '<p class="mu">No activity yet.</p>'}</div>
@@ -695,6 +696,7 @@ function balBar() {
 function cashHint() {
   const el = $('#cb'); if (!el) return;
   const cur = $('#ec').value, b = cashBal()[cur];
+  if ($('#em').value === 'pool' && cur === base()) { el.innerHTML = `<span class="neg">⚠️ Trip cash in ${esc(symb())} has no funding source, so nobody would be credited and balances won't add up. Choose Own cash or Card and who paid.</span>`; return; }
   if ($('#em').value !== 'pool' || cur === base() || !b) { el.textContent = ''; return; }
   const own = edit && edit.col === 'expenses' ? (exps.find(x => x.id === edit.id) || {}) : {};
   const left = b.left + (own.paidBy === CASH && own.cur === cur ? own.amount : 0), after = left - (parseFloat($('#ea').value) || 0);
@@ -1105,22 +1107,59 @@ document.addEventListener('click', e => {
   const [k, ...r] = c.dataset.dt.split(':'); showDetail(k, r.join(':'));
 });
 
+/* ---------- balance check: why balances may not add up to zero ---------- */
+function balCheck() {
+  const { b } = balances(), total = Object.values(b).reduce((a, v) => a + v, 0);
+  const unf = exps.filter(e => e.paidBy === CASH && e.cur === base());   // paid from trip cash in home currency: no exchange funded it
+  const U1 = unf.reduce((a, e) => a + e.amount, 0);
+  const cb = cashBal(), L = Object.keys(cb).reduce((a, c) => a + cb[c].left * cb[c].rate, 0);   // exchanged cash not spent yet
+  return { total, unf, U1, L, R: total - L + U1 };
+}
+function chkCard() {
+  const c = balCheck(); if (Math.abs(c.total) < 0.5) return '';
+  const cb = cashBal(), inHand = Object.keys(cb).filter(k => cb[k].left > 0.005).map(k => `${n2(cb[k].left)} ${k}`).join(', ');
+  const sg = v => (v >= 0 ? '+' : '−') + fmt(Math.abs(v));
+  return `<div class="card warn"><b>⚠️ Balances don't add up to zero</b>
+    <div class="mu" style="margin:2px 0 8px">They should total ${fmt(0)}; they total <b class="${c.total < 0 ? 'neg' : 'pos'}">${sg(c.total)}</b>. Reasons:</div>
+    ${c.U1 > 0.005 ? kv(`Spent from trip cash in ${symb()}, nobody credited`, `<span class="neg">${sg(-c.U1)}</span>`) : ''}
+    ${Math.abs(c.L) > 0.005 ? kv(`Exchanged cash not spent yet${inHand ? ' (' + inHand + ')' : ''}`, `<span class="pos">${sg(c.L)}</span>`) : ''}
+    ${Math.abs(c.R) > 0.5 ? kv('Rate / rounding differences', sg(c.R)) : ''}
+    <div class="mu" style="margin-top:8px">${c.unf.length ? 'Edit the trip-cash expenses and choose who actually paid, or log the exchange that funded the cash. ' : ''}Unspent cash evens out once it is spent or written off.</div>
+    ${c.unf.length ? `<button class="pill" style="margin:8px 0 0" onclick="showUnfunded()">Review ${c.unf.length} unfunded expense${c.unf.length > 1 ? 's' : ''}</button>` : ''}</div>`;
+}
+function showUnfunded() {
+  const l = balCheck().unf;
+  dtOpen('Unfunded trip-cash expenses', `<p class="mu">These were paid from trip cash in ${esc(symb())}, which no exchange funded, so nobody was credited. Tap one, then Edit, and choose who paid.</p>
+    <div class="card">${l.map(e => `<div class="rx" data-dt="expense:${e.id}"><div class="rl"><b>${esc(e.desc)}</b><div class="mu">${esc(e.date)}</div></div><div class="rr"><b>${fmt(e.amount)}</b></div></div>`).join('')}</div>`, '');
+}
+
 /* ---------- settle up / write off ---------- */
 let skd = 'payment';
 function skind(k) { skd = k; $('#sk1').classList.toggle('on', k === 'payment'); $('#sk2').classList.toggle('on', k === 'writeoff'); $('#skh').textContent = k === 'payment' ? 'Money was actually paid. Balances are reduced by the amount.' : 'The amount is forgiven. Balances are reduced but no payment is recorded.'; }
+function pairDue(f, t) { const { b } = balances(); return settle(b).filter(([x, y]) => x === f && y === t).reduce((a, r) => a + r[2], 0); }
+function settleDue() {
+  const el = $('#sdue'); if (!el) return;
+  const f = trip.members[+$('#sf').value], t = trip.members[+$('#st').value], a = parseFloat($('#sa').value) || 0;
+  if (f === t) { el.textContent = ''; return; }
+  const due = pairDue(f, t), rev = pairDue(t, f), after = due - a;
+  el.innerHTML = due > 0.005 ? `Currently due: <b>${esc(f)}</b> owes <b>${esc(t)}</b> ${fmt(due)} → after this <b class="${after > 0.005 ? 'neg' : 'pos'}">${fmt(Math.max(after, 0))}</b>${after < -0.005 ? ` (${fmt(-after)} more than owed)` : ''}`
+    : rev > 0.005 ? `Nothing due from ${esc(f)}. ${esc(t)} owes ${esc(f)} ${fmt(rev)}.` : 'Nothing is due between these two right now.';
+}
 function openSettle(fi, ti, amt) {
   skd = 'payment';
   const opts = sel => trip.members.map((m, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(m)}</option>`).join('');
   dtOpen('Settle up / write off', `
     <div class="mu" style="margin-bottom:6px">Who owes whom</div>
-    <div class="row"><select id="sf">${opts(fi)}</select><select id="st">${opts(ti)}</select></div>
+    <div class="row"><select id="sf" onchange="settleDue()">${opts(fi)}</select><select id="st" onchange="settleDue()">${opts(ti)}</select></div>
     <div class="mu">First person owes the second person</div>
-    <div class="row" style="margin-top:8px"><input id="sa" type="number" inputmode="decimal" placeholder="Amount in ${esc(symb())}" value="${amt > 0 ? amt : ''}"></div>
+    <div class="card" id="sdue" style="margin:8px 0 0;padding:10px"></div>
+    <div class="row" style="margin-top:8px"><input id="sa" type="number" inputmode="decimal" placeholder="Amount in ${esc(symb())}" value="${amt > 0 ? amt : ''}" oninput="settleDue()"></div>
     <div class="qk"><button class="q on" id="sk1" onclick="skind('payment')">💸 Payment received</button><button class="q" id="sk2" onclick="skind('writeoff')">🧾 Write off</button></div>
     <div class="mu" id="skh" style="margin-bottom:8px">Money was actually paid. Balances are reduced by the amount.</div>
     <div class="row"><input id="sd" type="date" value="${today()}"></div>
     <div class="row"><input id="sn" placeholder="Note (UPI ref, reason...)"></div>
     <button class="p" style="width:100%" onclick="saveSettle()">Save</button>`);
+  settleDue();
 }
 async function saveSettle() {
   const fi = +$('#sf').value, ti = +$('#st').value, amount = parseFloat($('#sa').value);
@@ -1129,8 +1168,8 @@ async function saveSettle() {
   const f = trip.members[fi], t = trip.members[ti], { b } = balances();
   const owed = settle(b).filter(([x, y]) => x === f && y === t).reduce((a, r) => a + r[2], 0);
   if (amount > owed + 0.01 && !confirm(`${f} only owes ${t} ${fmt(owed)} right now. Record ${fmt(amount)} anyway?`)) return;
-  await sub('settlements').add({ from: f, to: t, amount, kind: skd, date: $('#sd').value || today(), note: $('#sn').value.trim(), by: user.uid, ts: Date.now() });
-  logIt(skd === 'writeoff' ? 'wrote off' : 'settled', 'balance', `${f} → ${t} ${fmt(amount)}${$('#sn').value.trim() ? ' · ' + $('#sn').value.trim() : ''}`);
+  await sub('settlements').add({ from: f, to: t, amount, dueBefore: owed, dueAfter: Math.max(0, owed - amount), kind: skd, date: $('#sd').value || today(), note: $('#sn').value.trim(), by: user.uid, ts: Date.now() });
+  logIt(skd === 'writeoff' ? 'wrote off' : 'settled', 'balance', `${f} → ${t} ${fmt(amount)} (due ${fmt(owed)} → ${fmt(Math.max(0, owed - amount))})${$('#sn').value.trim() ? ' · ' + $('#sn').value.trim() : ''}`);
   closeDt();
 }
 
