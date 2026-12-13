@@ -125,6 +125,8 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 @media (pointer:coarse){.ib.e,.ib.d{display:none}.acts:not(:has(.ib:not(.e):not(.d))){display:none}.eva:not(:has(.ib:not(.e):not(.d))){display:none}}
 #ec,#xf{flex:1.7}
 .chip{margin-right:6px}
+.bkp{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px;border:1px solid var(--ln)}
+.chk1{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-weight:600}.chk1 input{width:auto}
 </style>
 </head>
 <body>
@@ -177,8 +179,8 @@ const AIRPORTS = ('DEL|Delhi|Indira Gandhi International;BOM|Mumbai|Chhatrapati 
 const apShort = v => ((v || '').match(/^(.*?\([A-Z0-9]{3}\))/) || [0, v || ''])[1];
 const apRest = v => (v || '').slice(apShort(v).length).replace(/^\s*[–-]\s*/, '');
 document.body.insertAdjacentHTML('beforeend', `<datalist id="apl">${AIRPORTS.map(a => `<option value="${esc(a.v)}"></option>`).join('')}</datalist>`);
-function fixAp(el) {   // typed a code or city -> fill the full airport name
-  if (evT !== 'flight') return;
+function fixAp(el, t) {   // typed a code or city -> fill the full airport name
+  if ((t || evT) !== 'flight') return;
   const q = el.value.trim().toLowerCase(); if (!q) return;
   let m = AIRPORTS.find(a => a.v.toLowerCase() === q) || AIRPORTS.find(a => a.c.toLowerCase() === q);
   if (!m) { const l = AIRPORTS.filter(a => a.city.toLowerCase() === q); if (l.length === 1) m = l[0]; }
@@ -365,13 +367,30 @@ function render(force) {
       const av = e.virtual ? '🏦' : (e.cat || esc((who(e.paidBy) || '?')[0].toUpperCase()));
       const pm = e.virtual ? 'Exchange charge' : (e.method === 'card' ? '💳 ' : '') + esc(who(e.paidBy));
       const inner = `<div class="item"><div class="av">${av}</div><div class="grow"><b>${esc(e.desc)}</b>
-      <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}${e.fxFee || e.fxTax ? ` (rate ${(e.fxRate || 0).toFixed(4)} + fee ${fmt(e.fxFee || 0)}${e.fxTax ? ' + tax ' + fmt(e.fxTax) : ''})` : ''}` : ''}</div></div>
+      <div class="mu">${pm} · ${e.date} · ${esc(names)}${e.evId ? ' · 🎫 in Plans' : ''}${e.cur !== B ? `<br>${esc(e.cur)} ${n2(e.amount)} @ ${r ? r.toFixed(4) : '<span class="neg">no rate, add an exchange</span>'}${e.fxFee || e.fxTax ? ` (rate ${(e.fxRate || 0).toFixed(4)} + fee ${fmt(e.fxFee || 0)}${e.fxTax ? ' + tax ' + fmt(e.fxTax) : ''})` : ''}` : ''}</div></div>
       <div class="amt"><b>${fmt(e.amount * r)}</b>${e.virtual ? '' : acts('expenses', e.id, e.hasImg, e.tallied)}</div></div>`;
       return e.virtual ? inner : swipe('expenses', e.id, inner);
     }).join('') : '<p class="mu">Nothing yet. Tap + to add the first expense.</p>'}</div>`
     + sheetHtml(edit && edit.col === 'expenses' ? 'Edit expense' : 'New expense', `
       <div class="qk">${QUICK.map(([i, n]) => `<button class="q" onclick="qk('${i}','${n}',this)">${i} ${n}</button>`).join('')}</div>
       <div class="row"><input id="ed" placeholder="What was it for?"></div>
+      <button class="g" id="bkb" style="padding:0 0 8px" onclick="bkShow()">＋ Add booking / ticket details (creates a plan)</button>
+      <div id="bk" class="bkp" style="display:none">
+        <label class="chk1"><input type="checkbox" id="bkon" checked onchange="bkToggle()"> Add this booking to Plans</label>
+        <div id="bkf">
+          <div class="qk">${Object.entries(EVT).map(([k, [i, n]]) => `<button class="q" data-bk="${k}" onclick="bkType('${k}')">${i} ${n}</button>`).join('')}</div>
+          <div class="row"><input id="bt" placeholder="Title"></div>
+          <div class="mu" id="bsl">Departs</div>
+          <div class="row"><input id="bd" type="date"><input id="btm" type="time"></div>
+          <div class="mu" id="bel">Arrives (optional)</div>
+          <div class="row"><input id="bd2" type="date"><input id="btm2" type="time"></div>
+          <div class="row"><input id="bf" placeholder="From" autocomplete="off" onchange="fixAp(this, bkT)"><input id="bto" placeholder="To" autocomplete="off" onchange="fixAp(this, bkT)"></div>
+          <div class="row"><input id="br" placeholder="Booking ID / PNR" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
+            <input id="btx" placeholder="Transaction / payment ref" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
+          <div class="row"><input id="bs" placeholder="Tickets / seats" autocomplete="off"></div>
+          <div class="row"><textarea id="bn" rows="2" placeholder="Notes (terminal, address, phone...)"></textarea></div>
+        </div>
+      </div>
       <div class="row"><input id="ea" type="number" inputmode="decimal" placeholder="Amount" oninput="exCalc('a')">
         <select id="ec" onchange="exCur();exCalc('a')">${currencies().map(curOpt).join('')}</select></div>
       <div id="cb" class="mu" style="margin:-2px 0 8px"></div>
@@ -507,9 +526,31 @@ function updRem() {
 }
 let qcat = '';
 const QUICK = [['🍽️', 'Food'], ['🚕', 'Transport'], ['🏨', 'Stay'], ['🎟️', 'Tickets'], ['🛍️', 'Shopping'], ['⛽', 'Fuel'], ['☕', 'Snacks'], ['💆', 'Tips'], ['📦', 'Other']];
+let bkT = 'flight';
+const BKMAP = { Tickets: 'flight', Transport: 'transfer', Stay: 'stay' };
+function bkShow(k) {
+  $('#bk').style.display = ''; $('#bkb').style.display = 'none';
+  bkType(k || bkT);
+  if (!$('#bd').value) $('#bd').value = $('#edt').value || today();
+}
+function bkHide() { if (!$('#bk')) return; $('#bk').style.display = 'none'; $('#bkb').style.display = ''; }
+function bkToggle() { $('#bkf').style.opacity = $('#bkon').checked ? 1 : .4; }
+function bkType(k) {
+  if (!$('#bt')) return;
+  bkT = k; document.querySelectorAll('.q[data-bk]').forEach(b => b.classList.toggle('on', b.dataset.bk === k));
+  evFields(k, 'b');
+}
+const bkOn = () => !!$('#bk') && $('#bk').style.display !== 'none' && $('#bkon').checked;
+function fillBk(v) {
+  bkShow(v.type); $('#bkon').checked = true; bkToggle();
+  $('#bt').value = v.title || ''; $('#bd').value = v.date || ''; $('#btm').value = v.time || ''; $('#bd2').value = v.endDate || ''; $('#btm2').value = v.endTime || '';
+  $('#bf').value = v.from || ''; $('#bto').value = v.to || ''; $('#br').value = v.ref || ''; $('#btx').value = v.txn || ''; $('#bs').value = v.seat || ''; $('#bn').value = v.notes || '';
+}
 function qk(i, n, el) {   // quick header: fills the description, remembers the icon, jumps to amount
   const d = $('#ed'); if (!d.value || QUICK.some(q => q[1] === d.value)) d.value = n;
-  qcat = i; document.querySelectorAll('.q').forEach(b => b.classList.toggle('on', b === el)); $('#ea').focus();
+  qcat = i; document.querySelectorAll('.q:not([data-bk])').forEach(b => b.classList.toggle('on', b === el));
+  if (BKMAP[n]) bkShow(BKMAP[n]); else bkHide();
+  $('#ea').focus();
 }
 function exCur() {
   const f = $('#fxr'); if (!f) return;
@@ -645,21 +686,42 @@ async function addExp() {
   if (card && !(R > 0)) return alert('For a card payment, enter the rate or the net amount charged to your card.');
   let rate = R, f = { fee: 0, tax: 0 };
   if (card) { f = exFees(amount * R); rate = (amount * R + f.fee + f.tax) / amount; }   // stored rate = net charged / amount
+  const bk = bkOn();
+  if (bk && !$('#bd').value) return alert('Enter the travel / event date for this booking, or untick "Add this booking to Plans".');
   const D = firebase.firestore.FieldValue.delete(), opt = (k, v) => v ? { [k]: v } : (edit ? { [k]: D } : {});
-  const data = { desc, amount, cur, method, paidBy: method === 'pool' ? CASH : $('#ep').value, split: map, date: $('#edt').value || today(),
-    ...opt('rate', rate > 0 && rate), ...opt('fxRate', card && R), ...opt('fxFee', card && f.fee), ...opt('fxTax', card && f.tax), ...opt('ff', card && $('#ef').value), ...opt('ft', card && $('#eft').value), ...opt('tx', card && $('#etx').value), ...opt('tt', card && $('#etxt').value), ...opt('cat', qcat), ...(pendingImg ? { hasImg: true } : pendingImgDel ? { hasImg: D } : {}) };
   const ref = edit ? sub('expenses').doc(edit.id) : sub('expenses').doc();
-  if (pendingImg) await sub('invoices').doc(ref.id).set({ img: pendingImg, ts: Date.now() });
-  else if (pendingImgDel) await sub('invoices').doc(ref.id).delete();
+  const old = edit ? exps.find(x => x.id === edit.id) : null;
+  let plan = null, evId = (old && old.evId) || null;
+  if (bk) {   // booking details -> a plan linked to this payment
+    evId = evId || sub('events').doc().id;
+    const exists = !!(old && old.evId && evs.some(x => x.id === old.evId));
+    const g = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (exists ? { [k]: D } : {}); };
+    const data = { type: bkT, title: $('#bt').value.trim() || desc, date: $('#bd').value, ...g('#btm', 'time'), ...g('#bd2', 'endDate'), ...g('#btm2', 'endTime'), ...g('#bf', 'from'),
+      ...(isTrip(bkT) ? g('#bto', 'to') : (exists ? { to: D } : {})), ...g('#br', 'ref'), ...g('#btx', 'txn'), ...g('#bs', 'seat'), ...g('#bn', 'notes'),
+      expId: ref.id, pay: `${cur} ${n2(amount)}`, ...(pendingImg ? { hasImg: true } : pendingImgDel && exists ? { hasImg: D } : {}) };
+    if (typeof data.ref === 'string') data.ref = data.ref.toUpperCase();
+    if (typeof data.txn === 'string') data.txn = data.txn.toUpperCase();
+    plan = { id: evId, data, exists };
+  }
+  const data = { desc, amount, cur, method, paidBy: method === 'pool' ? CASH : $('#ep').value, split: map, date: $('#edt').value || today(),
+    ...opt('rate', rate > 0 && rate), ...opt('fxRate', card && R), ...opt('fxFee', card && f.fee), ...opt('fxTax', card && f.tax), ...opt('ff', card && $('#ef').value), ...opt('ft', card && $('#eft').value), ...opt('tx', card && $('#etx').value), ...opt('tt', card && $('#etxt').value),
+    ...opt('cat', qcat), ...opt('evId', evId), ...(pendingImg ? { hasImg: true } : pendingImgDel ? { hasImg: D } : {}) };
+  if (pendingImg) { await sub('invoices').doc(ref.id).set({ img: pendingImg, ts: Date.now() }); if (plan) await sub('invoices').doc(plan.id).set({ img: pendingImg, ts: Date.now() }); }
+  else if (pendingImgDel) { await sub('invoices').doc(ref.id).delete(); if (plan && plan.exists) await sub('invoices').doc(plan.id).delete(); }
+  if (plan) plan.exists ? await sub('events').doc(plan.id).update(plan.data) : await sub('events').doc(plan.id).set({ ...plan.data, by: user.uid, ts: Date.now() });
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
   logIt(edit ? 'edited' : 'added', 'expense', `${desc} · ${cur} ${n2(amount)}`);
+  if (plan && !plan.exists) logIt('added', 'plan', `${plan.data.title} (from expense)`);
   qcat = ''; sheet = false; edit = null; pendingImg = null; pendingImgDel = false; render(true);
 }
 async function delDoc(col, id) {
   const o = lists()[col].find(x => x.id === id);
   if (!confirm('Delete this entry?')) return;
+  const pl = col === 'expenses' && o && o.evId && evs.find(x => x.id === o.evId);
+  const withPlan = pl && confirm(`Also delete the linked plan "${pl.title}"?`);
   await sub(col).doc(id).delete();
   sub('invoices').doc(id).delete().catch(() => {});
+  if (withPlan) { await sub('events').doc(pl.id).delete(); sub('invoices').doc(pl.id).delete().catch(() => {}); logIt('deleted', 'plan', pl.title); }
   logIt('deleted', KIND[col], descOf(col, o));
 }
 
@@ -719,6 +781,7 @@ function fillExp(e) {
   const ec = $('#ec'); if (![...ec.options].some(o => o.value === e.cur)) ec.add(new Option(curLabel(e.cur), e.cur));
   $('#ed').value = e.desc; $('#ea').value = e.amount; ec.value = e.cur; exCur();
   if (e.rate > 0) { $('#er').value = e.fxRate || e.rate; $('#en').value = +(e.amount * e.rate).toFixed(2); }
+  const lp = e.evId && evs.find(x => x.id === e.evId); if (lp) fillBk(lp);
   if (e.method === 'card') { $('#ef').value = e.ff || ''; $('#eft').value = e.ft || '%'; $('#etx').value = e.tx || ''; $('#etxt').value = e.tt || 'fee'; }
   $('#em').value = e.method || (e.paidBy === CASH ? 'pool' : 'cash'); if (e.paidBy !== CASH) $('#ep').value = e.paidBy; exMethod();
   $('#edt').value = e.date; qcat = e.cat || '';
@@ -805,21 +868,24 @@ function evInner(v, past, next) {
     ${v.from || v.to ? `<div class="route"><b>${esc(apShort(v.from))}</b>${v.to ? ' <span>→</span> <b>' + esc(apShort(v.to)) + '</b>' : ''}</div>${apRest(v.from) || apRest(v.to) ? `<div class="mu" style="margin:-4px 0 6px">${esc(apRest(v.from))}${v.to ? ' → ' + esc(apRest(v.to)) : ''}</div>` : ''}` : ''}
     <div class="evt"><span class="mu">${stay ? 'Check-in' : tr ? 'Departs' : 'Starts'}</span> ${fmtD(v.date)}${v.time ? ' · ' + v.time : ''}</div>
     ${v.endDate || v.endTime ? `<div class="evt"><span class="mu">${stay ? 'Check-out' : tr ? 'Arrives' : 'Ends'}</span> ${fmtD(v.endDate || v.date)}${v.endTime ? ' · ' + v.endTime : ''}</div>` : ''}
-    ${v.ref ? `<span class="chip">Booking: ${esc(String(v.ref).toUpperCase())}</span>` : ''}${v.txn ? `<span class="chip">Txn: ${esc(String(v.txn).toUpperCase())}</span>` : ''}${v.seat ? `<span class="chip">${esc(v.seat)}</span>` : ''}
+    ${v.ref ? `<span class="chip">Booking: ${esc(String(v.ref).toUpperCase())}</span>` : ''}${v.txn ? `<span class="chip">Txn: ${esc(String(v.txn).toUpperCase())}</span>` : ''}${v.seat ? `<span class="chip">${esc(v.seat)}</span>` : ''}${v.pay ? `<span class="chip">💳 Paid ${esc(v.pay)}</span>` : ''}
     ${v.notes ? `<div class="mu" style="margin-top:6px;white-space:pre-wrap">${esc(v.notes)}</div>` : ''}
     <div class="eva">${acts('events', v.id, v.hasImg, false)}</div></div>`;
+}
+function evFields(k, px) {   // px: 'v' = Plans form, 'b' = booking panel inside an expense
+  const q = id => $('#' + px + id), tr = isTrip(k), ph = TPH[k] || TPH.other;
+  q('sl').textContent = k === 'stay' ? 'Check-in' : tr ? 'Departs' : ['cinema', 'show', 'park', 'museum'].includes(k) ? 'Date & time' : 'Starts';
+  q('el').textContent = (k === 'stay' ? 'Check-out' : tr ? 'Arrives' : 'Ends') + ' (optional)';
+  q('to').style.display = tr ? '' : 'none';
+  ['f', 'to'].forEach(id => k === 'flight' ? q(id).setAttribute('list', 'apl') : q(id).removeAttribute('list'));
+  q('f').placeholder = ph[0]; q('to').placeholder = ph[1] || 'To'; q('t').placeholder = ph[2];
+  q('r').placeholder = k === 'flight' ? 'Booking ID / PNR' : 'Booking ID / ticket no.';
+  q('s').placeholder = tr ? 'Passengers / seats' : 'Tickets / seats';
 }
 function evType(k) {
   if (!$('#vt')) return;
   evT = k; document.querySelectorAll('.qk .q[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-  const tr = isTrip(k), ph = TPH[k] || TPH.other;
-  $('#vsl').textContent = k === 'stay' ? 'Check-in' : tr ? 'Departs' : ['cinema', 'show', 'park', 'museum'].includes(k) ? 'Date & time' : 'Starts';
-  $('#vel').textContent = (k === 'stay' ? 'Check-out' : tr ? 'Arrives' : 'Ends') + ' (optional)';
-  $('#vto').style.display = tr ? '' : 'none';
-  ['#vf', '#vto'].forEach(id => k === 'flight' ? $(id).setAttribute('list', 'apl') : $(id).removeAttribute('list'));
-  $('#vf').placeholder = ph[0]; $('#vto').placeholder = ph[1] || 'To'; $('#vt').placeholder = ph[2];
-  $('#vr').placeholder = k === 'flight' ? 'Booking ID / PNR' : 'Booking ID / ticket no.';
-  $('#vs').placeholder = tr ? 'Passengers / seats' : 'Tickets / seats';
+  evFields(k, 'v');
 }
 async function addEv() {
   const title = $('#vt').value.trim(), date = $('#vd').value;
