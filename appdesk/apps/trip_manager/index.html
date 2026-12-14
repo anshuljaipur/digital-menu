@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trip Expenses</title>
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#4a2f9a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,8 +20,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--bg:#f2f4f7;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--ac:#0f766e;--ln:#e8eaee;--bad:#dc2626;--ok:#16a34a;--sh:0 1px 3px rgba(0,0,0,.08)}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1014;--card:#1a1f25;--tx:#e8eaed;--mu:#9aa3ad;--ac:#2dd4bf;--ln:#2a3038;--bad:#f87171;--ok:#4ade80;--sh:none}}
+:root{--bg:#fbeee9;--card:#fff;--tx:#2a1a3a;--mu:#7d6a8c;--ac:#c93a73;--ln:#f0dde0;--bad:#d92d4b;--ok:#2a9d6a;--sh:0 2px 8px rgba(120,50,110,.10)}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1033;--card:#2a1745;--tx:#f7ebf3;--mu:#b7a4c8;--ac:#ff8a5b;--ln:#3d2761;--bad:#ff7a90;--ok:#5ee0a0;--sh:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;overscroll-behavior-y:none}
 body{font:15px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--tx)}
@@ -31,7 +31,7 @@ h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}
 input,select,button{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border:1px solid var(--ln);background:var(--card);color:var(--tx);width:100%}
 button{width:auto;cursor:pointer;transition:transform .08s}button:active{transform:scale(.97)}
 button.p{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
-@media(prefers-color-scheme:dark){button.p{color:#06201d}}
+@media(prefers-color-scheme:dark){button.p{color:#2c1040}}
 button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .row>*{flex:1;min-width:110px}.row>button{flex:0 0 auto;min-width:0}
@@ -44,7 +44,7 @@ button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .bar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;border-radius:0;padding:8px 0 6px;font-size:11px;color:var(--mu)}
 .bar button.on{color:var(--ac);font-weight:600}
 .fab{position:fixed;right:16px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:6;width:56px;height:56px;border-radius:28px;font-size:30px;line-height:1;padding:0;background:var(--ac);color:#fff;border:0;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-@media(prefers-color-scheme:dark){.fab{color:#06201d}}
+@media(prefers-color-scheme:dark){.fab{color:#2c1040}}
 .bd{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}.bd.on{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:9;max-width:720px;margin:0 auto;max-height:90vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:8px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease}
 .sheet.open{transform:none}
@@ -55,7 +55,7 @@ button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--ln)}
 .item:last-child{border:0}.grow{flex:1;min-width:0}.mu{color:var(--mu);font-size:13px}
 .av{flex:0 0 38px;height:38px;border-radius:19px;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
-@media(prefers-color-scheme:dark){.av{color:#06201d}}
+@media(prefers-color-scheme:dark){.av{color:#2c1040}}
 .pos{color:var(--ok)}.neg{color:var(--bad)}
 .chk{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chk label{display:flex;gap:6px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:6px 12px;cursor:pointer}
@@ -65,7 +65,7 @@ button.g{background:none;color:var(--mu);border:0;padding:6px 8px}
 .qk{display:flex;gap:6px;overflow-x:auto;margin:0 -14px 10px;padding:0 14px}
 .q{white-space:nowrap;border-radius:20px;padding:7px 12px;font-size:14px;flex:0 0 auto}
 .q.on{background:var(--ac);color:#fff;border-color:var(--ac)}
-@media(prefers-color-scheme:dark){.q.on{color:#06201d}}
+@media(prefers-color-scheme:dark){.q.on{color:#2c1040}}
 .up{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ln);background:var(--card);border-radius:12px;padding:11px 12px;cursor:pointer;flex:0 0 auto}
 .th{max-width:100%;max-height:160px;border-radius:10px;margin-bottom:8px}
 .ov{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.94);overflow:auto;padding:0 0 30px}
@@ -80,7 +80,7 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .ev.next{border-left:5px solid var(--ac)}.ev.past{opacity:.6}
 .evh{display:flex;align-items:center;gap:10px;margin-bottom:8px}.evi{font-size:28px}
 .badge{background:var(--ac);color:#fff;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
-@media(prefers-color-scheme:dark){.badge{color:#06201d}}
+@media(prefers-color-scheme:dark){.badge{color:#2c1040}}
 .ev.past .badge{background:var(--ln);color:var(--mu)}
 .route{font-size:17px;margin:2px 0 6px}.route span{color:var(--ac)}
 .evt{margin:2px 0}.evt .mu{display:inline-block;min-width:78px}
@@ -157,6 +157,29 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
 .evi.lg{width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:12px;border:1px solid var(--ln);overflow:hidden;font-size:24px}
 .evi.lg img{width:100%;height:100%;object-fit:contain;padding:4px}
 .dtbig .evi.lg{flex:0 0 44px}
+/* ===== sunset theme: matches the splash screen ===== */
+:root{--grad:linear-gradient(135deg,#c0356b,#e8603f);--onac:#fff;--hdg:linear-gradient(120deg,#3f2b92 0%,#c93a73 62%,#f0704f 118%);--bgimg:linear-gradient(180deg,#f6e6f3 0%,#fdebe4 42%,#fff6ee 100%)}
+@media(prefers-color-scheme:dark){:root{--grad:linear-gradient(135deg,#ff8a5b,#ffb36b);--onac:#2c1040;--bgimg:linear-gradient(180deg,#1a0f2e 0%,#25123c 55%,#321850 100%)}}
+html{background:var(--bg)}
+body{background:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg)}
+button.p,.fab{background:var(--grad);color:var(--onac);border-color:transparent}
+.fab{box-shadow:0 6px 18px rgba(201,58,115,.45)}
+.hd{background:var(--hdg);border-bottom:0;box-shadow:0 2px 10px rgba(63,43,146,.25)}
+.hd h1,.hd button{color:#fff}
+.hero{background:linear-gradient(135deg,#3b2a8c 0%,#d1457a 58%,#ff8a5b 122%);position:relative;overflow:hidden}
+.hero>*{position:relative;z-index:1}
+.hero::after{content:"";position:absolute;right:-34px;top:-34px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#fff6c8 0%,#ffd36b 38%,rgba(255,138,91,0) 70%);opacity:.9}
+.av{background:var(--grad);color:var(--onac)}
+.swl{background:#6a4fb3}.swr{background:#e0334f}
+.bar{background:var(--card);border-top:1px solid var(--ln);box-shadow:0 -4px 14px rgba(120,50,110,.08)}
+.chip{background:var(--bg)}
+.card.warn{border-color:var(--bad)}
+.login{position:fixed;inset:0;z-index:5;overflow:hidden;background:#d1457a}
+.login .sp-svg{position:absolute;inset:0;width:100%;height:100%}
+.lg-c{position:relative;max-width:420px;margin:0 auto;padding:0 28px;margin-top:40vh;text-align:center;color:#fff}
+.gbtn{margin-top:26px;width:100%;padding:14px;font-size:17px;border-radius:26px;background:#fff!important;color:#7a2d6e!important;box-shadow:0 8px 22px rgba(60,20,70,.35)}
+@media (hover:hover) and (pointer:fine){.hd button.bk{border:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.14);color:#fff}.hd button.bk:hover{background:#fff;color:#7a2d6e}}
 </style>
 </head>
 <body>
@@ -206,6 +229,7 @@ function installCard() {
 async function doInstall() { dip.prompt(); await dip.userChoice; dip = null; trip ? render(true) : renderTrips(); }
 window.addEventListener('unhandledrejection', e => alert((e.reason && e.reason.message) || e.reason));   // show save errors instead of failing silently
 const TRIPS = 'tripexp_trips';   // namespaced so it never clashes with other AppDesk apps
+const SCENE = (document.querySelector('#splash .sp-svg') || {}).outerHTML || '';
 const splashT0 = Date.now();
 function hideSplash() {   // keep the splash for at least ~1.7s, then fade it out
   const el = document.getElementById('splash'); if (!el || el.dataset.go) return; el.dataset.go = '1';
@@ -304,8 +328,8 @@ function signIn() {
 }
 auth.getRedirectResult().catch(e => alert(e.message));
 function renderLogin() {
-  app.innerHTML = `<div class="card c" style="margin-top:12vh;padding:34px 14px"><h1>🧳 Trip Expenses</h1><p class="mu">Split trip costs with friends and family.</p>
-  <button class="p" onclick="signIn()">Sign in with Google</button></div>`;
+  app.innerHTML = `<div class="login">${SCENE}<div class="lg-c"><div class="sp-t">Trip Expenses</div><div class="sp-s">Split the cost, keep the memories</div>
+    <button class="p gbtn" onclick="signIn()">Sign in with Google</button></div></div>`;
 }
 
 function renderTrips() {
