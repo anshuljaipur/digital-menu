@@ -12,26 +12,6 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<!--
-ADD THIS INSIDE your merged Firestore rules (inside match /databases/{database}/documents { ... }):
-
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /tripexp_trips/{t} {
-      allow get: if request.auth != null;
-      allow list: if request.auth != null && request.auth.uid in resource.data.memberUids;
-      allow create: if request.auth != null && request.auth.uid in request.resource.data.memberUids;
-      allow update: if request.auth != null && (request.auth.uid in resource.data.memberUids
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids']));
-      match /{sub}/{e} {
-        allow read, write: if request.auth != null &&
-          request.auth.uid in get(/databases/$(database)/documents/tripexp_trips/$(t)).data.memberUids;
-      }
-    }
-  }
-}
--->
 <style>
 :root{--bg:#f2f4f7;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--ac:#0f766e;--ln:#e8eaee;--bad:#dc2626;--ok:#16a34a;--sh:0 1px 3px rgba(0,0,0,.08)}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1014;--card:#1a1f25;--tx:#e8eaed;--mu:#9aa3ad;--ac:#2dd4bf;--ln:#2a3038;--bad:#f87171;--ok:#4ade80;--sh:none}}
@@ -183,7 +163,7 @@ const pad2 = x => String(x).padStart(2, '0');
 const nowParts = () => { const n = new Date(), d = `${n.getFullYear()}-${pad2(n.getMonth() + 1)}-${pad2(n.getDate())}`; return { d, k: `${d} ${pad2(n.getHours())}:${pad2(n.getMinutes())}` }; };
 const today = () => nowParts().d;
 const CASH = '__cash';
-let user, trips = [], trip = null, exps = [], exch = [], evs = [], logs = [], sets = [], tab = 'dash', unsubT, unsubE, unsubX, unsubV, unsubG, unsubS, unsubList;
+let user, trips = [], trip = null, exps = [], exch = [], evs = [], logs = [], sets = [], reqs = [], ppl = [], tab = 'dash', unsubT, unsubE, unsubX, unsubV, unsubG, unsubS, unsubR, unsubP, unsubReq, leaving = false, unsubList;
 const app = $('#app');
 const base = () => trip.cur || '₹';
 const n2 = n => (Math.round(n * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -208,7 +188,8 @@ function fixAp(el, t) {   // typed a code or city -> fill the full airport name
   if (!m) { const l = AIRPORTS.filter(a => a.v.toLowerCase().includes(q)); if (l.length === 1) m = l[0]; }
   if (m) el.value = m.v;
 }
-const myName = () => user && (user.displayName || user.email);
+const myName = () => user && ((trip && trip.uidName && trip.uidName[user.uid]) || user.displayName || user.email);
+const isOwner = () => !!(trip && user && trip.owner === user.uid);
 const photoImg = (u, cls) => `<div class="av ${cls || ''}"><img src="${esc(u)}" referrerpolicy="no-referrer" alt=""></div>`;
 const initial = (n, cls) => `<div class="av ${cls || ''}">${esc((n || '?')[0].toUpperCase())}</div>`;
 const avatar = (name, big) => { const u = trip && (trip.photos || {})[name]; return u ? photoImg(u, big ? 'lg' : '') : initial(name, big ? 'lg' : ''); };
@@ -227,7 +208,7 @@ function descOf(col, o) {
   if (!o) return '';
   return col === 'expenses' ? `${o.desc} · ${o.cur} ${n2(o.amount)}` : col === 'exchanges' ? `${o.from} ${n2(o.fromAmt)} → ${o.to} ${n2(o.toAmt)}` : col === 'settlements' ? `${o.from} → ${o.to} ${fmt(o.amount)}` : o.title;
 }
-const LOGIC = { settled: '🤝', added: '➕', edited: '✏️', deleted: '🗑️', tallied: '✅', untallied: '↩️', joined: '👋', removed: '👤', renamed: '✏️', 'wrote off': '🧾' };
+const LOGIC = { approved: '👋', denied: '🚫', settled: '🤝', added: '➕', edited: '✏️', deleted: '🗑️', tallied: '✅', untallied: '↩️', joined: '👋', removed: '👤', renamed: '✏️', 'wrote off': '🧾' };
 const logRow = l => `<div class="item"><div class="lgr">${avatar(l.name)}<div class="grow"><div>${LOGIC[l.action] || '•'} <b>${esc(l.name)}</b> ${esc(l.action)} ${esc(l.kind)}</div><div class="mu">${esc(l.text || '')}</div></div></div>
   <div class="mu" style="white-space:nowrap;text-align:right">${new Date(l.ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div></div>`;
 
@@ -271,36 +252,59 @@ async function createTrip() {
   const name = $('#tn').value.trim(); if (!name) return;
   const me = user.displayName || user.email;
   const r = await db.collection(TRIPS).add({ name, cur: $('#tc').value, sym: (curInfo($('#tc').value) || {}).s || $('#tc').value, owner: user.uid,
-    members: [me], memberUids: [user.uid], created: Date.now() });
+    members: [me], memberUids: [user.uid], uidName: { [user.uid]: me }, created: Date.now() });
   openTrip(r.id);
 }
 
 async function joinTrip(id) {
+  try {   // members can read the trip; everyone else gets "permission denied"
+    await db.collection(TRIPS).doc(id).get();
+    history.replaceState(null, '', location.pathname); openTrip(id); return;
+  } catch (e) { if (e.code !== 'permission-denied') return alert(e.message); }
+  const rq = db.collection(TRIPS).doc(id).collection('requests').doc(user.uid);   // not a member yet: ask the owner
   try {
-    const ref = db.collection(TRIPS).doc(id), d = await ref.get();
-    if (!d.exists) return alert('Trip not found');
-    if (!d.data().memberUids.includes(user.uid)) {
-      const me = user.displayName || user.email;
-      await ref.update({ memberUids: firebase.firestore.FieldValue.arrayUnion(user.uid) });
-      if (!d.data().members.includes(me)) await ref.update({ members: firebase.firestore.FieldValue.arrayUnion(me) });
-    }
-    history.replaceState(null, '', location.pathname);
-    if (!d.data().memberUids.includes(user.uid)) logIt('joined', 'trip', d.data().name, id);
-    openTrip(id);
-  } catch (e) { alert(e.message); }
+    const cur = await rq.get().catch(() => null);
+    if (cur && cur.exists && cur.data().status !== 'pending') await rq.delete();
+    if (!cur || !cur.exists || cur.data().status !== 'pending')
+      await rq.set({ uid: user.uid, name: myName(), email: user.email || '', photo: user.photoURL || '', status: 'pending', ts: Date.now() });
+  } catch (e) { return alert('Could not send the request: ' + e.message); }
+  history.replaceState(null, '', location.pathname);
+  renderPending(id, rq);
 }
-
+function renderPending(id, rq) {
+  unsubReq && unsubReq(); trip = null;
+  app.innerHTML = `<div class="top"><div class="me">${myAvatar()}<div><h1>Join request</h1><div class="mu">${esc(myName())}</div></div></div><button class="g" onclick="cancelPending()">Back</button></div>
+    <div class="card c" id="pend" style="margin-top:6vh;padding:30px 14px"><h2>⏳ Waiting for approval</h2><p class="mu">Your request was sent to the trip owner. You can open the trip as soon as they approve. This page updates by itself.</p></div>`;
+  unsubReq = rq.onSnapshot(d => {
+    if (!d.exists) return;
+    const st = d.data().status;
+    if (st === 'approved') { unsubReq(); openTrip(id); }
+    else if (st === 'denied' && $('#pend')) $('#pend').innerHTML = '<h2>Request declined</h2><p class="mu">The trip owner did not approve this request.</p>';
+  }, () => {});
+}
+function cancelPending() { unsubReq && unsubReq(); renderTrips(); }
+function kicked() {   // access was removed while the trip was open
+  if (leaving || !trip) return;
+  [unsubT, unsubE, unsubX, unsubV, unsubG, unsubS, unsubR, unsubP].forEach(f => f && f());
+  trip = null; alert('You no longer have access to this trip.'); renderTrips();
+}
 function openTrip(id) {
-  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); unsubS && unsubS(); tab = 'dash'; exps = []; exch = []; evs = []; logs = []; sets = [];
+  unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); unsubS && unsubS(); unsubR && unsubR(); unsubP && unsubP(); leaving = false; tab = 'dash'; exps = []; exch = []; evs = []; logs = []; sets = []; reqs = []; ppl = [];
   const t = db.collection(TRIPS).doc(id);
-  unsubT = t.onSnapshot(d => { trip = { id, ...d.data() }; syncPhoto(); render(); });
+  unsubT = t.onSnapshot(d => {
+    if (!d.exists || !(d.data().memberUids || []).includes(user.uid)) return kicked();
+    trip = { id, ...d.data() }; syncPhoto(); render();
+  }, e => { if (e.code === 'permission-denied') kicked(); });
   unsubE = t.collection('expenses').orderBy('date', 'desc').onSnapshot(s => { exps = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubX = t.collection('exchanges').orderBy('date', 'desc').onSnapshot(s => { exch = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubV = t.collection('events').orderBy('date').onSnapshot(s => { evs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubS = t.collection('settlements').orderBy('date', 'desc').onSnapshot(s => { sets = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   unsubG = t.collection('logs').orderBy('ts', 'desc').limit(100).onSnapshot(s => { logs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
+  unsubR = t.collection('requests').where('status', '==', 'pending').onSnapshot(s => { reqs = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
+  unsubP = t.collection('people').onSnapshot(s => { ppl = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
+  t.collection('people').doc(user.uid).set({ name: user.displayName || user.email, email: user.email || '', photo: user.photoURL || '', ts: Date.now() }, { merge: true }).catch(() => {});
 }
-function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); unsubS && unsubS(); trip = null; renderTrips(); }
+function back() { unsubT && unsubT(); unsubE && unsubE(); unsubX && unsubX(); unsubV && unsubV(); unsubG && unsubG(); unsubS && unsubS(); unsubR && unsubR(); unsubP && unsubP(); trip = null; renderTrips(); }
 function setTab(t) { tab = t; sheet = false; edit = null; render(true); window.scrollTo(0, 0); }
 
 /* ---------- currency store maths ---------- */
@@ -492,7 +496,7 @@ function render(force) {
     const lines = m => st.filter(([f, t]) => f === m || t === m).map(([f, t, am]) => f === m
       ? `<div class="ln"><span class="neg">Pays <b>${esc(t)}</b></span><span class="num"><b>${fmt(am)}</b> ${sb(f, t, am)}</span></div>`
       : `<div class="ln"><span class="pos">Gets from <b>${esc(f)}</b></span><span class="num"><b>${fmt(am)}</b> ${sb(f, t, am)}</span></div>`).join('');
-    body = `<div class="card prof">${avatar(me || myName(), true)}<div class="grow"><b>${esc(user.displayName || myName())}</b><div class="mu">${esc(user.email || '')}</div></div>
+    body = reqCard() + `<div class="card prof">${avatar(me || myName(), true)}<div class="grow"><b>${esc(user.displayName || myName())}</b><div class="mu">${esc(user.email || '')}</div></div>
       <div style="text-align:right">${me ? `<div class="mu">${mine > 0.005 ? 'You get back' : mine < -0.005 ? 'You owe' : 'All settled'}</div>${Math.abs(mine) > 0.005 ? `<b class="big2 ${mine > 0 ? 'pos' : 'neg'}">${fmt(Math.abs(mine))}</b>` : ''}` : ''}</div></div>
     <div class="hero"><div class="mu">Total trip spend</div><div class="big">${fmt(total)}</div><div class="mu">${exps.length} expenses · ${trip.members.length} people</div></div>${balBar()}${chkCard()}
     <div class="sec">Balances</div>
@@ -505,11 +509,13 @@ function render(force) {
     <div class="card">${logs.length ? logs.slice(0, 40).map(logRow).join('') : '<p class="mu">No activity yet.</p>'}</div>
     <button style="width:100%;margin-bottom:12px" onclick="exportCSV()">Export CSV</button>`;
   } else {
-    body = `${installCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => swipe('members', i, `<div class="item" data-dt="person:${i}">${avatar(m)}<div class="grow">${esc(m)}</div><div class="acts"><button class="ib e" onclick="renMember(${i})">${I_EDIT}</button><button class="ib d" onclick="delMember(${i})">${I_DEL}</button></div></div>`)).join('')}
+    body = `${installCard()}${reqCard()}<div class="card"><h2>Members</h2>${trip.members.map((m, i) => swipe('members', i, `<div class="item" data-dt="person:${i}">${avatar(m)}<div class="grow">${esc(m)}</div><div class="acts"><button class="ib e" onclick="renMember(${i})">${I_EDIT}</button><button class="ib d" onclick="delMember(${i})">${I_DEL}</button></div></div>`)).join('')}
       <div class="row" style="margin-top:10px"><input id="mn" placeholder="Add a person by name"><button class="p" onclick="addMember()">Add</button></div></div>
-    <div class="card"><h2>Invite</h2><p class="mu">Friends sign in with Google via this link and join automatically.</p>
+    <div class="card"><h2>Invite</h2><p class="mu">Friends sign in with Google via this link and send a join request. They see nothing until you approve.</p>
       <button class="p" onclick="copyLink()">Copy invite link</button></div>
-    <button style="width:100%;margin-bottom:12px" onclick="renTrip()">Rename trip</button>`;
+    ${accessCard()}
+    <button style="width:100%;margin-bottom:12px" onclick="renTrip()">Rename trip</button>
+    ${isOwner() ? '' : '<button class="dbtn" style="width:100%;margin-bottom:12px" onclick="leaveTrip()">Leave this trip</button>'}`;
   }
   app.innerHTML = `<div class="hd"><button class="g bk" onclick="back()">‹<span class="bkl"> Trips</span></button><h1>${esc(trip.name)}</h1><span class="rt">${myAvatar()}</span></div>${body}
   <nav class="bar">${TABS.map(([k, l, p]) => `<button class="${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${svg(p)}${l}</button>`).join('')}</nav>`;
@@ -1131,6 +1137,54 @@ function showUnfunded() {
   const l = balCheck().unf;
   dtOpen('Unfunded trip-cash expenses', `<p class="mu">These were paid from trip cash in ${esc(symb())}, which no exchange funded, so nobody was credited. Tap one, then Edit, and choose who paid.</p>
     <div class="card">${l.map(e => `<div class="rx" data-dt="expense:${e.id}"><div class="rl"><b>${esc(e.desc)}</b><div class="mu">${esc(e.date)}</div></div><div class="rr"><b>${fmt(e.amount)}</b></div></div>`).join('')}</div>`, '');
+}
+
+/* ---------- access control: approvals, remove access, leave ---------- */
+function reqCard() {
+  if (!isOwner() || !reqs.length) return '';
+  return `<div class="card warn" style="border-color:var(--ac)"><b>👋 ${reqs.length === 1 ? 'Someone wants' : reqs.length + ' people want'} to join this trip</b>${reqs.map(r => `<div style="padding:10px 0;border-bottom:1px solid var(--ln)">
+    <div class="prof">${r.photo ? photoImg(r.photo) : initial(r.name)}<div class="grow"><b>${esc(r.name)}</b><div class="mu">${esc(r.email)}</div></div></div>
+    <div class="mu" style="margin:8px 0 4px">Join as</div>
+    <select id="rj-${r.id}"><option value="">New member: ${esc(r.name)}</option>${trip.members.map(m => `<option value="${esc(m)}">${esc(m)} (already in the list)</option>`).join('')}</select>
+    <div class="row" style="margin:8px 0 0"><button class="p" onclick="approveReq('${r.id}')">Approve</button><button class="dbtn" onclick="denyReq('${r.id}')">Deny</button></div></div>`).join('')}
+    <div class="mu" style="margin-top:8px">They can't see anything until you approve.</div></div>`;
+}
+async function approveReq(uid) {
+  const r = reqs.find(x => x.id === uid); if (!r) return;
+  const sel = $('#rj-' + uid), name = (sel && sel.value) || r.name, tr = db.collection(TRIPS).doc(trip.id), F = firebase.firestore.FieldValue;
+  const batch = db.batch();
+  batch.update(tr, { memberUids: F.arrayUnion(uid), members: F.arrayUnion(name), uidName: { ...(trip.uidName || {}), [uid]: name } });
+  batch.update(tr.collection('requests').doc(uid), { status: 'approved' });
+  await batch.commit();
+  logIt('approved', 'member', name === r.name ? r.name : `${r.name} as ${name}`);
+}
+async function denyReq(uid) {
+  const r = reqs.find(x => x.id === uid); if (!r) return;
+  await db.collection(TRIPS).doc(trip.id).collection('requests').doc(uid).update({ status: 'denied' });
+  logIt('denied', 'member', r.name);
+}
+function accessCard() {
+  if (!isOwner()) return '';
+  return `<div class="card"><h2>Who can open this trip</h2><p class="mu">Remove access to stop a Google account from opening this trip. Their name and entries stay in the records.</p>${(trip.memberUids || []).map(u => {
+    const p = ppl.find(x => x.id === u), nm = p ? p.name : 'Account not seen yet';
+    return `<div class="item">${p && p.photo ? photoImg(p.photo) : initial(nm)}<div class="grow"><b>${esc(nm)}</b>${u === trip.owner ? ' <span class="chip" style="margin:0">Owner</span>' : ''}${u === user.uid ? ' <span class="chip" style="margin:0">You</span>' : ''}<div class="mu">${esc((p && p.email) || ('id ' + u.slice(0, 6) + '…'))}</div></div>${u === trip.owner ? '' : `<button class="pill" style="color:var(--bad);border-color:var(--bad)" onclick="removeAccess('${u}')">Remove</button>`}</div>`;
+  }).join('')}</div>`;
+}
+async function removeAccess(uid) {
+  const p = ppl.find(x => x.id === uid), nm = p ? p.name : 'this account';
+  if (!confirm(`Remove ${nm}'s access? They will no longer be able to open this trip.`)) return;
+  const u = { ...(trip.uidName || {}) }; delete u[uid];
+  await db.collection(TRIPS).doc(trip.id).update({ memberUids: firebase.firestore.FieldValue.arrayRemove(uid), uidName: u });
+  db.collection(TRIPS).doc(trip.id).collection('people').doc(uid).delete().catch(() => {});
+  logIt('removed', 'access', nm);
+}
+async function leaveTrip() {
+  if (!confirm('Leave this trip? You will need the owner to approve you again to come back.')) return;
+  const id = trip.id; logIt('removed', 'access', `${myName()} left`);
+  leaving = true; [unsubT, unsubE, unsubX, unsubV, unsubG, unsubS, unsubR, unsubP].forEach(f => f && f());
+  trip = null;
+  await db.collection(TRIPS).doc(id).update({ memberUids: firebase.firestore.FieldValue.arrayRemove(user.uid) }).catch(e => alert(e.message));
+  renderTrips();
 }
 
 /* ---------- settle up / write off ---------- */
