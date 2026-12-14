@@ -10,6 +10,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trip Expenses">
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1170x2532.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1284x2778.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -128,9 +135,53 @@ textarea{font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border
   .bkl{display:inline;font-size:15px}.hd .rt{min-width:40px}
 }
 .card.warn{border:1px solid var(--bad)}
+#splash{position:fixed;inset:0;z-index:200;background:#d1457a;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden;transition:opacity .6s ease,visibility .6s}
+#splash.out{opacity:0;visibility:hidden}
+.sp-svg{position:absolute;inset:0;width:100%;height:100%}
+.sp-txt{position:relative;margin-top:44vh;text-align:center;color:#fff;padding:0 20px;animation:spUp .9s ease both}
+.sp-t{font-size:38px;font-weight:800;letter-spacing:-.5px;text-shadow:0 3px 0 rgba(90,30,80,.55)}
+.sp-s{margin-top:8px;font-size:16px;font-weight:600;color:#fff0e1}
+.sp-d{margin-top:18px;display:flex;gap:7px;justify-content:center}.sp-d i{width:8px;height:8px;border-radius:50%;background:#fff;opacity:.35;animation:spDot 1.1s infinite}
+.sp-d i:nth-child(2){animation-delay:.18s}.sp-d i:nth-child(3){animation-delay:.36s}
+.sp-plane{animation:spFly 5.5s linear infinite}
+.sp-w{animation:spWave 7s ease-in-out infinite alternate}.sp-w.w2{animation-duration:5.5s;animation-direction:alternate-reverse}.sp-w.w3{animation-duration:4.5s}
+.sp-sun{animation:spSun 3s ease-in-out infinite alternate;transform-origin:195px 520px}
+.sp-stars{animation:spTw 2.4s ease-in-out infinite alternate}
+@keyframes spFly{from{transform:translate(-90px,215px)}to{transform:translate(470px,140px)}}
+@keyframes spWave{from{transform:translateX(-22px)}to{transform:translateX(22px)}}
+@keyframes spSun{from{transform:scale(1)}to{transform:scale(1.08)}}
+@keyframes spTw{from{opacity:.45}to{opacity:1}}
+@keyframes spUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes spDot{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:1;transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){#splash *{animation:none!important}}
+.evi.lg{width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:12px;border:1px solid var(--ln);overflow:hidden;font-size:24px}
+.evi.lg img{width:100%;height:100%;object-fit:contain;padding:4px}
+.dtbig .evi.lg{flex:0 0 44px}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <svg class="sp-svg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="spSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2a8c"/><stop offset=".38" stop-color="#d1457a"/><stop offset=".62" stop-color="#ff8a5b"/><stop offset=".82" stop-color="#ffc46b"/></linearGradient>
+      <radialGradient id="spSun"><stop offset="0" stop-color="#fff6c8"/><stop offset=".4" stop-color="#ffd36b"/><stop offset="1" stop-color="#ff8a5b" stop-opacity="0"/></radialGradient>
+      <g id="spPalm" fill="#1d1030"><path d="M44 260 C30 190 48 110 90 52 L96 56 C58 112 46 190 52 260Z"/>
+        <path d="M92 54 C60 20 24 24 2 56 C34 40 62 40 92 54Z"/><path d="M92 54 C74 8 40 -4 12 8 C44 12 72 28 92 54Z"/>
+        <path d="M92 54 C100 4 132 -6 160 10 C128 14 108 28 92 54Z"/><path d="M92 54 C124 22 160 28 180 58 C150 42 122 40 92 54Z"/>
+        <path d="M92 54 C70 44 40 56 24 84 C50 68 74 62 92 54Z"/><path d="M92 54 C114 46 148 58 164 86 C138 70 112 62 92 54Z"/></g>
+    </defs>
+    <rect width="390" height="844" fill="url(#spSky)"/>
+    <g class="sp-stars" fill="#fff"><circle cx="40" cy="60" r="1.6"/><circle cx="110" cy="130" r="1.2"/><circle cx="210" cy="50" r="1.8"/><circle cx="300" cy="110" r="1.4"/><circle cx="350" cy="40" r="1.2"/><circle cx="260" cy="190" r="1.1"/><circle cx="70" cy="230" r="1.3"/><circle cx="170" cy="260" r="1"/></g>
+    <circle class="sp-sun" cx="195" cy="520" r="170" fill="url(#spSun)"/>
+    <g class="sp-w w1"><path d="M-120 560 Q-70 542 -20 560 T80 560 T180 560 T280 560 T380 560 T480 560 V844 H-120Z" fill="#7a2d6e"/></g>
+    <g class="sp-w w2"><path d="M-120 600 Q-60 578 0 600 T120 600 T240 600 T360 600 T480 600 V844 H-120Z" fill="#541f60"/></g>
+    <g class="sp-w w3"><path d="M-120 650 Q-50 624 20 650 T160 650 T300 650 T440 650 V844 H-120Z" fill="#2c1446"/></g>
+    <use href="#spPalm" transform="translate(-10 560) scale(.95)"/>
+    <use href="#spPalm" transform="translate(400 575) scale(-1.05 1.05)"/>
+    <g class="sp-plane"><path d="M0 0 L30 11 L0 22 L6 11Z" fill="#fff"/><path d="M-6 11 H-60" stroke="#fff" stroke-width="2" stroke-dasharray="3 6" opacity=".7"/></g>
+  </svg>
+  <div class="sp-txt"><div class="sp-t">Trip Expenses</div><div class="sp-s">Split the cost, keep the memories</div><div class="sp-d"><i></i><i></i><i></i></div></div>
+</div>
 <div class="wrap" id="app"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -155,6 +206,12 @@ function installCard() {
 async function doInstall() { dip.prompt(); await dip.userChoice; dip = null; trip ? render(true) : renderTrips(); }
 window.addEventListener('unhandledrejection', e => alert((e.reason && e.reason.message) || e.reason));   // show save errors instead of failing silently
 const TRIPS = 'tripexp_trips';   // namespaced so it never clashes with other AppDesk apps
+const splashT0 = Date.now();
+function hideSplash() {   // keep the splash for at least ~1.7s, then fade it out
+  const el = document.getElementById('splash'); if (!el || el.dataset.go) return; el.dataset.go = '1';
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 700); }, Math.max(0, 1700 - (Date.now() - splashT0)));
+}
+setTimeout(hideSplash, 6000);
 const auth = firebase.auth(), db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(() => {});   // works offline, syncs when back online
 const $ = s => document.querySelector(s);
@@ -177,6 +234,21 @@ const curOpt = c => `<option value="${esc(c)}">${esc(curLabel(c))}</option>`;
 const nm = c => { const i = curInfo(c); return i ? ` (${i.n})` : ''; };
 const symb = () => trip.sym || (curInfo(trip.cur) || {}).s || trip.cur || '₹';
 const AIRPORTS = ('DEL|Delhi|Indira Gandhi International;BOM|Mumbai|Chhatrapati Shivaji Maharaj International;BLR|Bengaluru|Kempegowda International;MAA|Chennai|Chennai International;CCU|Kolkata|Netaji Subhas Chandra Bose International;HYD|Hyderabad|Rajiv Gandhi International;AMD|Ahmedabad|Sardar Vallabhbhai Patel International;PNQ|Pune|Pune Airport;GOI|Goa|Dabolim Airport;GOX|Goa (Mopa)|Manohar International;COK|Kochi|Cochin International;TRV|Thiruvananthapuram|Trivandrum International;JAI|Jaipur|Jaipur International;LKO|Lucknow|Chaudhary Charan Singh International;ATQ|Amritsar|Sri Guru Ram Dass Jee International;IXC|Chandigarh|Chandigarh International;GAU|Guwahati|Lokpriya Gopinath Bordoloi International;PAT|Patna|Jay Prakash Narayan International;BBI|Bhubaneswar|Biju Patnaik International;IXR|Ranchi|Birsa Munda Airport;NAG|Nagpur|Dr. Babasaheb Ambedkar International;IDR|Indore|Devi Ahilya Bai Holkar;BHO|Bhopal|Raja Bhoj Airport;VNS|Varanasi|Lal Bahadur Shastri;SXR|Srinagar|Sheikh ul-Alam International;IXB|Bagdogra|Bagdogra Airport;IXJ|Jammu|Jammu Airport;IXL|Leh|Kushok Bakula Rimpochee;UDR|Udaipur|Maharana Pratap Airport;JDH|Jodhpur|Jodhpur Airport;CJB|Coimbatore|Coimbatore International;IXM|Madurai|Madurai Airport;VTZ|Visakhapatnam|Visakhapatnam Airport;IXE|Mangaluru|Mangaluru International;CCJ|Kozhikode|Calicut International;IXZ|Port Blair|Veer Savarkar International;DED|Dehradun|Jolly Grant Airport;RPR|Raipur|Swami Vivekananda Airport;STV|Surat|Surat Airport;AYJ|Ayodhya|Maharishi Valmiki Airport;SIN|Singapore|Changi Airport;KUL|Kuala Lumpur|Kuala Lumpur International;BKK|Bangkok|Suvarnabhumi Airport;DMK|Bangkok|Don Mueang International;HKT|Phuket|Phuket International;CNX|Chiang Mai|Chiang Mai International;USM|Koh Samui|Samui Airport;HKG|Hong Kong|Hong Kong International;DPS|Bali|Ngurah Rai International;CGK|Jakarta|Soekarno-Hatta International;SUB|Surabaya|Juanda International;LOP|Lombok|Lombok International;SGN|Ho Chi Minh City|Tan Son Nhat International;HAN|Hanoi|Noi Bai International;DAD|Da Nang|Da Nang International;PQC|Phu Quoc|Phu Quoc International;CXR|Nha Trang|Cam Ranh International;MNL|Manila|Ninoy Aquino International;CEB|Cebu|Mactan-Cebu International;ICN|Seoul|Incheon International;NRT|Tokyo|Narita International;HND|Tokyo|Haneda Airport;KIX|Osaka|Kansai International;PEK|Beijing|Capital International;PVG|Shanghai|Pudong International;CAN|Guangzhou|Baiyun International;TPE|Taipei|Taoyuan International;MFM|Macau|Macau International;LGK|Langkawi|Langkawi International;PEN|Penang|Penang International;BKI|Kota Kinabalu|Kota Kinabalu International;REP|Siem Reap|Siem Reap-Angkor International;PNH|Phnom Penh|Phnom Penh International;RGN|Yangon|Yangon International;VTE|Vientiane|Wattay International;DXB|Dubai|Dubai International;DWC|Dubai|Al Maktoum International;AUH|Abu Dhabi|Zayed International;SHJ|Sharjah|Sharjah International;DOH|Doha|Hamad International;MCT|Muscat|Muscat International;KWI|Kuwait|Kuwait International;BAH|Bahrain|Bahrain International;RUH|Riyadh|King Khalid International;JED|Jeddah|King Abdulaziz International;CMB|Colombo|Bandaranaike International;MLE|Male|Velana International;KTM|Kathmandu|Tribhuvan International;DAC|Dhaka|Hazrat Shahjalal International;PBH|Paro|Paro International;LHR|London|Heathrow Airport;LGW|London|Gatwick Airport;CDG|Paris|Charles de Gaulle;FRA|Frankfurt|Frankfurt Airport;AMS|Amsterdam|Schiphol Airport;ZRH|Zurich|Zurich Airport;FCO|Rome|Leonardo da Vinci-Fiumicino;MXP|Milan|Malpensa Airport;MAD|Madrid|Adolfo Suarez Madrid-Barajas;BCN|Barcelona|El Prat;IST|Istanbul|Istanbul Airport;MUC|Munich|Munich Airport;VIE|Vienna|Vienna International;JFK|New York|John F. Kennedy International;EWR|Newark|Newark Liberty International;LAX|Los Angeles|Los Angeles International;SFO|San Francisco|San Francisco International;ORD|Chicago|O\'Hare International;YYZ|Toronto|Pearson International;SYD|Sydney|Kingsford Smith;MEL|Melbourne|Tullamarine;AKL|Auckland|Auckland Airport;JNB|Johannesburg|O. R. Tambo International;NBO|Nairobi|Jomo Kenyatta International;CAI|Cairo|Cairo International;MRU|Mauritius|Sir Seewoosagur Ramgoolam International;SEZ|Seychelles|Mahe International').split(';').map(x => { const [c, city, name] = x.split('|'); return { c, city, name, v: `${city} (${c}) – ${name}` }; });
+const PROV = ('indigo|IndiGo|goindigo.in|6E;air india express|Air India Express|airindiaexpress.com|IX;air india|Air India|airindia.com|AI;vistara|Vistara|airvistara.com|UK;spicejet|SpiceJet|spicejet.com|SG;akasa|Akasa Air|akasaair.com|QP;airasia|AirAsia|airasia.com|AK;vietjet|VietJet Air|vietjetair.com|VJ;vietnam airlines|Vietnam Airlines|vietnamairlines.com|VN;bamboo airways|Bamboo Airways|bambooairways.com|QH;cathay|Cathay Pacific|cathaypacific.com|CX;hong kong airlines|Hong Kong Airlines|hongkongairlines.com|HX;hk express|HK Express|hkexpress.com|UO;singapore airlines|Singapore Airlines|singaporeair.com|SQ;scoot|Scoot|flyscoot.com|TR;malaysia airlines|Malaysia Airlines|malaysiaairlines.com|MH;batik air|Batik Air|batikair.com|ID;lion air|Lion Air|lionair.co.id|JT;garuda|Garuda Indonesia|garuda-indonesia.com|GA;thai airways|Thai Airways|thaiairways.com|TG;nok air|Nok Air|nokair.com|DD;emirates|Emirates|emirates.com|EK;etihad|Etihad|etihad.com|EY;qatar airways|Qatar Airways|qatarairways.com|QR;flydubai|flydubai|flydubai.com|FZ;air arabia|Air Arabia|airarabia.com|G9;saudia|Saudia|saudia.com|SV;turkish airlines|Turkish Airlines|turkishairlines.com|TK;lufthansa|Lufthansa|lufthansa.com|LH;british airways|British Airways|britishairways.com|BA;virgin atlantic|Virgin Atlantic|virginatlantic.com|VS;air france|Air France|airfrance.com|AF;klm|KLM|klm.com|KL;swiss|Swiss|swiss.com|LX;japan airlines|Japan Airlines|jal.co.jp|JL;korean air|Korean Air|koreanair.com|KE;srilankan|SriLankan Airlines|srilankan.com|UL;qantas|Qantas|qantas.com|QF;jetstar|Jetstar|jetstar.com|JQ;united airlines|United Airlines|united.com|UA;delta|Delta|delta.com|DL;american airlines|American Airlines|aa.com|AA;booking.com|Booking.com|booking.com|;agoda|Agoda|agoda.com|;airbnb|Airbnb|airbnb.com|;makemytrip|MakeMyTrip|makemytrip.com|;goibibo|Goibibo|goibibo.com|;expedia|Expedia|expedia.com|;trip.com|Trip.com|trip.com|;klook|Klook|klook.com|;viator|Viator|viator.com|;oyo|OYO|oyorooms.com|;marriott|Marriott|marriott.com|;hilton|Hilton|hilton.com|;hyatt|Hyatt|hyatt.com|;taj hotels|Taj Hotels|tajhotels.com|;ihg|IHG|ihg.com|;accor|Accor|all.accor.com|;radisson|Radisson|radissonhotels.com|;novotel|Novotel|all.accor.com|;ibis|ibis|all.accor.com|;uber|Uber|uber.com|;ola|Ola|olacabs.com|;grab|Grab|grab.com|;gojek|Gojek|gojek.com|;blue bird|Blue Bird|bluebirdgroup.com|;redbus|redBus|redbus.in|;irctc|IRCTC|irctc.co.in|;indian railways|Indian Railways|irctc.co.in|;flixbus|FlixBus|flixbus.com|;12go|12Go|12go.asia|;star cruises|Star Cruises|starcruises.com|;genting dream|Star Cruises|starcruises.com|;royal caribbean|Royal Caribbean|royalcaribbean.com|;costa|Costa Cruises|costacruises.com|;msc|MSC Cruises|msccruises.com|;carnival|Carnival|carnival.com|;cordelia|Cordelia Cruises|cordeliacruises.com|;bookmyshow|BookMyShow|bookmyshow.com|;pvr|PVR INOX|pvrcinemas.com|;inox|PVR INOX|pvrcinemas.com|;cinepolis|Cinepolis|cinepolisindia.com|;cgv|CGV|cgv.vn|;sentosa|Sentosa|sentosa.com.sg|;universal studios|Universal Studios|universalstudios.com|;disneyland|Disneyland|disneyland.com|;legoland|Legoland|legoland.com|;vinwonders|VinWonders|vinwonders.com|;sun world|Sun World|sunworld.vn|;resorts world genting|Resorts World Genting|rwgenting.com|;wonderla|Wonderla|wonderla.com|;ticketmaster|Ticketmaster|ticketmaster.com|').split(';').map(x => { const [k, name, domain, iata] = x.split('|'); return { re: new RegExp('\\b' + k.replace(/\./g, '\\.') + '\\b', 'i'), name, domain, iata }; });
+document.body.insertAdjacentHTML('beforeend', `<datalist id="provl">${[...new Set(PROV.map(x => x.name))].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`);
+function provInfo(v) {   // who sold / runs it: explicit provider, a known name in the title, or the airline code in a flight number
+  const txt = `${v.provider || ''} ${v.title || ''}`;
+  let hit = PROV.find(x => x.re.test(txt)) || null, iata = '';
+  if (v.type === 'flight') { const m = String(v.title || '').toUpperCase().match(/\b([A-Z][A-Z0-9]|[0-9][A-Z])[\s-]?\d{1,4}\b/); if (m) iata = m[1]; }
+  if (!hit && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(v.provider || '')) hit = { name: v.provider, domain: v.provider.toLowerCase() };
+  if (!hit && !iata) return null;
+  return { name: hit ? hit.name : '', domain: hit && hit.domain, iata: (v.type === 'flight' && (iata || (hit && hit.iata))) || '' };
+}
+const provName = v => v.provider || (provInfo(v) || {}).name || '';
+function logoHtml(v, ic) {   // provider logo, falling back to the type icon when offline or unknown
+  const i = provInfo(v), u = i && (i.iata ? `https://pics.avs.io/120/120/${i.iata}.png` : i.domain ? `https://www.google.com/s2/favicons?domain=${i.domain}&sz=128` : '');
+  return u ? `<span class="evi lg"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer" loading="lazy" data-ic="${ic}" onerror="this.replaceWith(document.createTextNode(this.dataset.ic))"></span>` : `<span class="evi">${ic}</span>`;
+}
 const apShort = v => ((v || '').match(/^(.*?\([A-Z0-9]{3}\))/) || [0, v || ''])[1];
 const apRest = v => (v || '').slice(apShort(v).length).replace(/^\s*[–-]\s*/, '');
 document.body.insertAdjacentHTML('beforeend', `<datalist id="apl">${AIRPORTS.map(a => `<option value="${esc(a.v)}"></option>`).join('')}</datalist>`);
@@ -213,7 +285,7 @@ const logRow = l => `<div class="item"><div class="lgr">${avatar(l.name)}<div cl
   <div class="mu" style="white-space:nowrap;text-align:right">${new Date(l.ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div></div>`;
 
 auth.onAuthStateChanged(u => {
-  user = u;
+  user = u; hideSplash();
   if (!u) { unsubList && unsubList(); return renderLogin(); }
   unsubList = db.collection(TRIPS).where('memberUids', 'array-contains', u.uid)
     .onSnapshot(s => { trips = s.docs.map(d => ({ id: d.id, ...d.data() })); if (!trip) renderTrips(); }, e => alert(e.message));
@@ -407,6 +479,7 @@ function render(force) {
         <div id="bkf">
           <div class="qk">${Object.entries(EVT).map(([k, [i, n]]) => `<button class="q" data-bk="${k}" onclick="bkType('${k}')">${i} ${n}</button>`).join('')}</div>
           <div class="row"><input id="bt" placeholder="Title"></div>
+          <div class="row"><input id="bp" list="provl" placeholder="Service provider (optional)" autocomplete="off"></div>
           <div class="mu" id="bsl">Departs</div>
           <div class="row"><input id="bd" type="date" onchange="syncEnd('b')"><input id="btm" type="time"></div>
           <div class="mu" id="bel">Arrives (optional)</div>
@@ -476,6 +549,7 @@ function render(force) {
     + sheetHtml(edit && edit.col === 'events' ? 'Edit plan' : 'New plan', `
       <div class="qk">${Object.entries(EVT).map(([k, [i, n]]) => `<button class="q" data-k="${k}" onclick="evType('${k}')">${i} ${n}</button>`).join('')}</div>
       <div class="row"><input id="vt" placeholder="Title"></div>
+      <div class="row"><input id="vp" list="provl" placeholder="Service provider (optional)" autocomplete="off"></div>
       <div class="mu" id="vsl">Departs</div>
       <div class="row"><input id="vd" type="date" value="${today()}" onchange="syncEnd('v')"><input id="vtm" type="time"></div>
       <div class="mu" id="vel">Arrives (optional)</div>
@@ -578,7 +652,7 @@ function bkType(k) {
 const bkOn = () => !!$('#bk') && $('#bk').style.display !== 'none' && $('#bkon').checked;
 function fillBk(v) {
   bkShow(v.type); $('#bkon').checked = true; bkToggle();
-  $('#bt').value = v.title || ''; $('#bd').value = v.date || ''; $('#btm').value = v.time || ''; $('#bd2').value = v.endDate || ''; $('#bd2').dataset.auto = v.endDate ? '0' : '1'; $('#btm2').value = v.endTime || '';
+  $('#bt').value = v.title || ''; $('#bp').value = v.provider || ''; $('#bd').value = v.date || ''; $('#btm').value = v.time || ''; $('#bd2').value = v.endDate || ''; $('#bd2').dataset.auto = v.endDate ? '0' : '1'; $('#btm2').value = v.endTime || '';
   $('#bf').value = v.from || ''; $('#bto').value = v.to || ''; $('#br').value = v.ref || ''; $('#btx').value = v.txn || ''; $('#bs').value = v.seat || ''; $('#bn').value = v.notes || '';
 }
 function qk(i, n, el) {   // quick header: fills the description, remembers the icon, jumps to amount
@@ -733,9 +807,10 @@ async function addExp() {
     evId = evId || sub('events').doc().id;
     const g = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (exists ? { [k]: D } : {}); };
     const ed = $('#bd2').value, endD = ed && (ed !== $('#bd').value || $('#btm2').value) ? ed : '';
-    const data = { type: bkT, title: $('#bt').value.trim() || desc, date: $('#bd').value, ...g('#btm', 'time'), ...(endD ? { endDate: endD } : (exists ? { endDate: D } : {})), ...g('#btm2', 'endTime'), ...g('#bf', 'from'),
+    const data = { type: bkT, title: $('#bt').value.trim() || desc, date: $('#bd').value, ...g('#bp', 'provider'), ...g('#btm', 'time'), ...(endD ? { endDate: endD } : (exists ? { endDate: D } : {})), ...g('#btm2', 'endTime'), ...g('#bf', 'from'),
       ...(isTrip(bkT) ? g('#bto', 'to') : (exists ? { to: D } : {})), ...g('#br', 'ref'), ...g('#btx', 'txn'), ...g('#bs', 'seat'), ...g('#bn', 'notes'),
       expId: ref.id, pay: `${cur} ${n2(amount)}`, ...(pendingImg ? { hasImg: true } : pendingImgDel && exists ? { hasImg: D } : {}) };
+    if (!data.provider) { const pi = provInfo({ type: bkT, title: data.title }); if (pi && pi.name) data.provider = pi.name; }
     if (typeof data.ref === 'string') data.ref = data.ref.toUpperCase();
     if (typeof data.txn === 'string') data.txn = data.txn.toUpperCase();
     plan = { id: evId, data, exists };
@@ -887,6 +962,7 @@ async function imgSave(id) {
 let evT = 'flight';
 const EVT = { flight: ['✈️', 'Flight'], train: ['🚆', 'Train'], ship: ['🚢', 'Ship / Cruise'], bus: ['🚌', 'Bus'], cinema: ['🎬', 'Cinema'], park: ['🎢', 'Amusement park'], show: ['🎭', 'Show / Concert'], museum: ['🏛️', 'Museum / Attraction'], stay: ['🏨', 'Stay'], transfer: ['🚕', 'Transfer'], activity: ['🎟️', 'Activity'], dining: ['🍽️', 'Dining'], other: ['📌', 'Other'] };
 const isTrip = k => ['flight', 'train', 'ship', 'bus', 'transfer'].includes(k);
+const PPH = { flight: 'Airline (e.g. IndiGo, AirAsia)', train: 'Operator (e.g. IRCTC)', ship: 'Cruise line (e.g. Star Cruises)', bus: 'Operator (e.g. redBus)', cinema: 'Cinema chain (e.g. PVR)', park: 'Park or ticket seller', show: 'Ticket seller (e.g. BookMyShow)', museum: 'Ticket seller', stay: 'Hotel or booked via (e.g. Agoda)', transfer: 'Provider (e.g. Uber, Grab)' };
 const TPH = { flight: ['From: city or airport code', 'To: city or airport code', 'e.g. IndiGo 6E 123'], train: ['From station', 'To station', 'Train name / number'], ship: ['From port', 'To port', 'Cruise / ferry name'], bus: ['From city / stop', 'To city / stop', 'Operator / route'], transfer: ['Pickup', 'Drop', 'Title'], stay: ['Address / area', '', 'Hotel / stay name'], cinema: ['Cinema / hall', '', 'Movie name'], park: ['Park / location', '', 'Park name'], show: ['Venue', '', 'Show / event name'], museum: ['Venue / location', '', 'Attraction name'], activity: ['Place', '', 'Title'], dining: ['Place', '', 'Restaurant'], other: ['Place', '', 'Title'] };
 const evKey = v => (v.date || '') + ' ' + (v.time || '00:00');
 const evEnd = v => (v.endDate || v.date || '') + ' ' + (v.endTime || (v.time && !v.endDate ? v.time : '23:59'));
@@ -902,7 +978,7 @@ function evInner(v, past, next) {
   const [ic, nm] = EVT[v.type] || EVT.other, tr = isTrip(v.type), stay = v.type === 'stay';
   const nights = stay && v.endDate ? dayDiff(v.endDate, v.date) : 0;
   return `<div class="ev ${past ? 'past' : ''} ${next ? 'next' : ''}" data-dt="plan:${v.id}">
-    <div class="evh"><span class="evi">${ic}</span><div class="grow"><b>${esc(v.title)}</b><div class="mu">${nm}${nights > 0 ? ` · ${nights} night${nights > 1 ? 's' : ''}` : ''}</div></div><span class="badge">${evWhen(v)}</span></div>
+    <div class="evh">${logoHtml(v, ic)}<div class="grow"><b>${esc(v.title)}</b><div class="mu">${nm}${provName(v) ? ' · ' + esc(provName(v)) : ''}${nights > 0 ? ` · ${nights} night${nights > 1 ? 's' : ''}` : ''}</div></div><span class="badge">${evWhen(v)}</span></div>
     ${v.from || v.to ? `<div class="route"><b>${esc(apShort(v.from))}</b>${v.to ? ' <span>→</span> <b>' + esc(apShort(v.to)) + '</b>' : ''}</div>${apRest(v.from) || apRest(v.to) ? `<div class="mu" style="margin:-4px 0 6px">${esc(apRest(v.from))}${v.to ? ' → ' + esc(apRest(v.to)) : ''}</div>` : ''}` : ''}
     <div class="evt"><span class="mu">${stay ? 'Check-in' : tr ? 'Departs' : 'Starts'}</span> ${fmtD(v.date)}${v.time ? ' · ' + v.time : ''}</div>
     ${v.endDate || v.endTime ? `<div class="evt"><span class="mu">${stay ? 'Check-out' : tr ? 'Arrives' : 'Ends'}</span> ${fmtD(v.endDate || v.date)}${v.endTime ? ' · ' + v.endTime : ''}</div>` : ''}
@@ -921,7 +997,7 @@ function evFields(k, px) {   // px: 'v' = Plans form, 'b' = booking panel inside
   q('el').textContent = (k === 'stay' ? 'Check-out' : tr ? 'Arrives' : 'Ends') + ' (optional)';
   q('to').style.display = tr ? '' : 'none';
   ['f', 'to'].forEach(id => k === 'flight' ? q(id).setAttribute('list', 'apl') : q(id).removeAttribute('list'));
-  q('f').placeholder = ph[0]; q('to').placeholder = ph[1] || 'To'; q('t').placeholder = ph[2];
+  q('f').placeholder = ph[0]; q('to').placeholder = ph[1] || 'To'; q('t').placeholder = ph[2]; q('p').placeholder = PPH[k] || 'Service provider (optional)';
   q('r').placeholder = k === 'flight' ? 'Booking ID / PNR' : 'Booking ID / ticket no.';
   q('s').placeholder = tr ? 'Passengers / seats' : 'Tickets / seats';
 }
@@ -935,8 +1011,9 @@ async function addEv() {
   if (!title || !date) return alert('Enter a title and date.');
   const D = firebase.firestore.FieldValue.delete(), f = (id, k) => { const v = $(id).value.trim(); return v ? { [k]: v } : (edit ? { [k]: D } : {}); };
   const ed = $('#vd2').value, endD = ed && (ed !== date || $('#vtm2').value) ? ed : '';
-  const data = { type: evT, title, date, ...f('#vtm', 'time'), ...(endD ? { endDate: endD } : (edit ? { endDate: D } : {})), ...f('#vtm2', 'endTime'), ...f('#vf', 'from'),
+  const data = { type: evT, title, date, ...f('#vp', 'provider'), ...f('#vtm', 'time'), ...(endD ? { endDate: endD } : (edit ? { endDate: D } : {})), ...f('#vtm2', 'endTime'), ...f('#vf', 'from'),
     ...(isTrip(evT) ? f('#vto', 'to') : (edit ? { to: D } : {})), ...f('#vr', 'ref'), ...f('#vtx', 'txn'), ...f('#vs', 'seat'), ...f('#vn', 'notes'), ...imgFlag(D) };
+  if (!data.provider) { const pi = provInfo({ type: evT, title }); if (pi && pi.name) data.provider = pi.name; }
   if (typeof data.ref === 'string') data.ref = data.ref.toUpperCase();
   if (typeof data.txn === 'string') data.txn = data.txn.toUpperCase();
   const ref = edit ? sub('events').doc(edit.id) : sub('events').doc();
@@ -944,7 +1021,7 @@ async function addEv() {
   edit ? await ref.update(data) : await ref.set({ ...data, by: user.uid, ts: Date.now() });
   const prev = edit ? evs.find(x => x.id === edit.id) : null, up = id => $(id).value.trim().toUpperCase();
   const askPay = !!($('#vpay') && $('#vpay').checked) && !(prev && prev.expId);
-  const pl = { id: ref.id, type: evT, title, date, time: $('#vtm').value.trim(), endDate: endD, endTime: $('#vtm2').value.trim(), from: $('#vf').value.trim(), to: isTrip(evT) ? $('#vto').value.trim() : '', ref: up('#vr'), txn: up('#vtx'), seat: $('#vs').value.trim(), notes: $('#vn').value.trim() };
+  const pl = { id: ref.id, type: evT, title, date, provider: $('#vp').value.trim(), time: $('#vtm').value.trim(), endDate: endD, endTime: $('#vtm2').value.trim(), from: $('#vf').value.trim(), to: isTrip(evT) ? $('#vto').value.trim() : '', ref: up('#vr'), txn: up('#vtx'), seat: $('#vs').value.trim(), notes: $('#vn').value.trim() };
   logIt(edit ? 'edited' : 'added', 'plan', title);
   sheet = false; edit = null; pendingImg = null; pendingImgDel = false;
   if (askPay) { openExpForPlan(pl); return; }   // plan saved -> now ask for the payment
@@ -952,7 +1029,7 @@ async function addEv() {
 }
 function fillEv(v) {
   evType(v.type || 'other');
-  $('#vt').value = v.title; $('#vd').value = v.date; $('#vtm').value = v.time || ''; $('#vd2').value = v.endDate || ''; $('#vd2').dataset.auto = v.endDate ? '0' : '1'; $('#vtm2').value = v.endTime || '';
+  $('#vt').value = v.title; $('#vp').value = v.provider || ''; $('#vd').value = v.date; $('#vtm').value = v.time || ''; $('#vd2').value = v.endDate || ''; $('#vd2').dataset.auto = v.endDate ? '0' : '1'; $('#vtm2').value = v.endTime || '';
   $('#vf').value = v.from || ''; $('#vto').value = v.to || ''; $('#vr').value = v.ref || ''; $('#vtx').value = v.txn || ''; $('#vs').value = v.seat || ''; $('#vn').value = v.notes || '';
   if (v.hasImg) { $('#eip').textContent = 'Photo attached'; $('#eir').style.display = ''; }
 }
@@ -1082,10 +1159,10 @@ function dtExchange(x) {
 }
 function dtPlan(v) {
   const [ic, nm] = EVT[v.type] || EVT.other, ex = v.expId && exps.find(e => e.id === v.expId);
-  return `<div class="dtbig">${ic} ${esc(v.title)}</div><div class="mu">${esc(nm)} · ${esc(evWhen(v))}</div>
+  return `<div class="dtbig" style="display:flex;gap:10px;align-items:center">${logoHtml(v, ic)}<span>${esc(v.title)}</span></div><div class="mu">${esc(nm)} · ${esc(evWhen(v))}</div>
   <div class="card" style="margin-top:10px">${kv(v.type === 'stay' ? 'Check-in' : isTrip(v.type) ? 'Departs' : 'Starts', esc(fmtD(v.date)) + (v.time ? ' · ' + esc(v.time) : ''))}
     ${kv(v.type === 'stay' ? 'Check-out' : isTrip(v.type) ? 'Arrives' : 'Ends', v.endDate || v.endTime ? esc(fmtD(v.endDate || v.date)) + (v.endTime ? ' · ' + esc(v.endTime) : '') : '')}
-    ${kv(isTrip(v.type) ? 'From' : 'Place', esc(v.from || ''))}${kv('To', esc(v.to || ''))}${kv('Booking ID', esc(String(v.ref || '').toUpperCase()))}${kv('Transaction ref', esc(String(v.txn || '').toUpperCase()))}
+    ${kv(isTrip(v.type) ? 'From' : 'Place', esc(v.from || ''))}${kv('To', esc(v.to || ''))}${kv('Provider', esc(provName(v)))}${kv('Booking ID', esc(String(v.ref || '').toUpperCase()))}${kv('Transaction ref', esc(String(v.txn || '').toUpperCase()))}
     ${kv('Tickets / seats', esc(v.seat || ''))}${kv('Paid', esc(v.pay || ''))}${kv('Notes', esc(v.notes || ''))}</div>
   ${ex ? `<div class="sec">Payment</div><div class="card" data-dt="expense:${ex.id}"><b>${esc(ex.desc)}</b><div class="mu">${esc(who(ex.paidBy))} · ${esc(ex.date)} · ${fmt(ex.amount * erate(ex))}</div></div>` : ''}`;
 }
