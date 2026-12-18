@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Attendance</title>
+<style>
+:root{
+  --bg:#f5f3ee; --paper:#fffefb; --ink:#1f2a44; --muted:#6a7288; --line:#dcd8cc;
+  --go:#1f8a4c; --go-bg:#dff3e6; --no:#c8372d; --no-bg:#fbe3df; --accent:#1f2a44; --accent-ink:#fff;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141a2b; --paper:#1c2438; --ink:#e8eaf2; --muted:#9aa3bb; --line:#2f3a56;
+  --go:#4fc882; --go-bg:#173826; --no:#ff7a6e; --no-bg:#43211f; --accent:#e8eaf2; --accent-ink:#141a2b;}
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+.wrap{max-width:960px;margin:0 auto;padding:16px 16px 48px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:1.6rem;margin:0}
+.sub{color:var(--muted);margin:2px 0 0}
+.user{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.user img{width:28px;height:28px;border-radius:50%}
+.kids{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.kid{border:2px solid var(--line);background:var(--paper);color:var(--ink);padding:8px 16px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer}
+.kid[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.add{border-style:dashed;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:1.05rem;margin:0 0 12px}
+label{display:block;font-weight:700;font-size:.9rem;margin:12px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{resize:vertical;min-height:64px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.choice button{padding:14px 8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.choice button[data-v="go"][aria-pressed="true"]{background:var(--go-bg);border-color:var(--go);color:var(--go)}
+.choice button[data-v="no"][aria-pressed="true"]{background:var(--no-bg);border-color:var(--no);color:var(--no)}
+.primary{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.primary:disabled{opacity:.6}
+.msg{min-height:1.3em;margin:8px 0 0;font-size:.9rem;color:var(--muted)}
+.msg.err{color:var(--no)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.stat{border-radius:8px;padding:10px;text-align:center;background:var(--bg)}
+.stat b{display:block;font-size:1.5rem}
+.stat span{font-size:.8rem;color:var(--muted)}
+.stat.g b{color:var(--go)} .stat.r b{color:var(--no)}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cal-head button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:4px 12px;font:inherit;font-size:1.1rem;cursor:pointer}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dow{text-align:center;font-size:.75rem;color:var(--muted);padding-bottom:2px}
+.day{aspect-ratio:1;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:.9rem;cursor:pointer;padding:0}
+.day.empty{border:0;background:none;cursor:default}
+.day.go{background:var(--go-bg);border-color:var(--go);color:var(--go);font-weight:700}
+.day.no{background:var(--no-bg);border-color:var(--no);color:var(--no);font-weight:700}
+.day.sel{outline:3px solid var(--accent);outline-offset:1px}
+.day.today{text-decoration:underline}
+.legend{display:flex;gap:14px;font-size:.8rem;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.full{grid-column:1/-1}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar button,.bar select,.ghost{width:auto;padding:8px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;font:inherit;cursor:pointer}
+select.ghost{max-width:180px}
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.85rem;color:var(--muted)}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.85rem;font-weight:700}
+.tag.go{background:var(--go-bg);color:var(--go)} .tag.no{background:var(--no-bg);color:var(--no)}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer;padding:2px 6px}
+.empty-note{color:var(--muted);padding:16px 0;text-align:center}
+.center{max-width:420px;margin:12vh auto 0;text-align:center}
+.center p{color:var(--muted)}
+.invite{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--go-bg);border:1px solid var(--go);border-radius:8px;padding:10px 12px;margin-bottom:12px;text-align:left;color:var(--ink)}
+.invite button{padding:8px 14px;border:0;border-radius:6px;background:var(--go);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.fam-list{margin:8px 0;padding-left:20px;color:var(--muted)}
+.hint{font-size:.85rem;color:var(--muted)}
+.famrow{display:flex;gap:8px}
+.famrow input{flex:1}
+.famrow button{padding:10px 16px;border:0;border-radius:6px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);padding:20px;max-width:360px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="loading" class="center"><p>Loading…</p></div>
+
+  <div id="errorBox" class="center" hidden>
+    <h1>Can't connect</h1>
+    <p id="errorText"></p>
+  </div>
+
+  <div id="login" class="center" hidden>
+    <h1>School Attendance</h1>
+    <p>Sign in to share your children's attendance with your family on every device.</p>
+    <button class="primary" id="signIn" type="button">Sign in with Google</button>
+    <p class="msg err" id="loginMsg"></p>
+  </div>
+
+  <div id="onboard" class="center" hidden>
+    <h1>Set up your family</h1>
+    <div id="invList2"></div>
+    <p>Create a family group, then invite your partner by Google email. Everyone in the group sees and edits the same records.</p>
+    <label for="famNameIn" style="text-align:left">Family name</label>
+    <input id="famNameIn" type="text" value="Our family">
+    <button class="primary" id="createFam" type="button">Create family</button>
+    <p class="msg err" id="onMsg"></p>
+    <button class="link" id="signOut2" type="button">Sign out</button>
+  </div>
+
+  <div id="app" hidden>
+    <div class="top">
+      <div>
+        <h1>School Attendance</h1>
+        <p class="sub" id="famTitle"></p>
+      </div>
+      <div class="user">
+        <select id="famSel" class="ghost" aria-label="Switch family" hidden></select>
+        <img id="avatar" alt="" hidden>
+        <span id="who"></span>
+        <button class="ghost" id="famBtn" type="button">Family</button>
+        <button class="ghost" id="signOut" type="button">Sign out</button>
+      </div>
+    </div>
+
+    <div id="invites"></div>
+
+    <section class="card" id="famPanel" hidden style="margin-bottom:16px">
+      <h2>Family members</h2>
+      <p class="hint"><span id="famCount"></span> joined. Invited Google accounts:</p>
+      <ul class="fam-list" id="famEmails"></ul>
+      <label for="invEmail">Invite by Google email</label>
+      <div class="famrow">
+        <input type="email" id="invEmail" placeholder="partner@gmail.com">
+        <button type="button" id="invAdd">Invite</button>
+      </div>
+      <p class="msg" id="invMsg" role="status"></p>
+      <p class="hint">They open this app, sign in with that Google account and tap Join.</p>
+    </section>
+
+    <div class="kids" id="kids" role="group" aria-label="Choose child"></div>
+
+    <div class="grid" id="main">
+      <section class="card" aria-labelledby="markT">
+        <h2 id="markT">Mark attendance</h2>
+        <label for="date">Date</label>
+        <input type="date" id="date">
+        <label>Did they go to school?</label>
+        <div class="choice" id="choice">
+          <button type="button" data-v="go" aria-pressed="false">Went to school</button>
+          <button type="button" data-v="no" aria-pressed="false">Did not go</button>
+        </div>
+        <div id="reasonBox" hidden>
+          <label for="reason">Reason</label>
+          <select id="reason">
+            <option value="">Select a reason</option>
+            <option>Sick / fever</option>
+            <option>Doctor or hospital visit</option>
+            <option>Family function</option>
+            <option>Travel / trip</option>
+            <option>School holiday</option>
+            <option>Bad weather</option>
+            <option>Transport problem</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <label for="note">Note (optional)</label>
+        <textarea id="note" placeholder="e.g. Fever since last night"></textarea>
+        <button class="primary" id="save" type="button">Save attendance</button>
+        <p class="msg" id="msg" role="status"></p>
+      </section>
+
+      <section class="card" aria-labelledby="calT">
+        <h2 id="calT">Month view</h2>
+        <div class="stats">
+          <div class="stat g"><b id="sGo">0</b><span>Went</span></div>
+          <div class="stat r"><b id="sNo">0</b><span>Absent</span></div>
+          <div class="stat"><b id="sPct">0%</b><span>Attendance</span></div>
+        </div>
+        <div class="cal-head">
+          <button type="button" id="prev" aria-label="Previous month">‹</button>
+          <strong id="monthLabel"></strong>
+          <button type="button" id="next" aria-label="Next month">›</button>
+        </div>
+        <div class="cal" id="cal"></div>
+        <div class="legend">
+          <span><i style="background:var(--go)"></i>Went</span>
+          <span><i style="background:var(--no)"></i>Absent</span>
+        </div>
+      </section>
+
+      <section class="card full" aria-labelledby="histT">
+        <h2 id="histT">History</h2>
+        <div class="bar">
+          <select id="filter" aria-label="Filter history">
+            <option value="all">All records</option>
+            <option value="month">This month only</option>
+            <option value="no">Absences only</option>
+          </select>
+          <button type="button" id="csv">Download CSV</button>
+          <button type="button" id="removeKid">Remove this child</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Date</th><th>Status</th><th>Reason</th><th>Note</th><th>Marked by</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty-note" id="none" hidden>No records yet. Mark a day above to start.</div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <div id="dlgText"></div>
+    <input id="dlgInput" type="text" hidden>
+    <div class="row">
+      <button class="ghost" value="cancel" type="button" id="dlgCancel">Cancel</button>
+      <button class="ghost" value="ok" id="dlgOk">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module">
+import {initializeApp,getApps,getApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,
+  collection,doc,setDoc,updateDoc,deleteDoc,arrayUnion,query,where,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* Collections (prefixed so they never clash with other AppDesk apps) */
+const FAMS='attendance_families', KIDS='attendance_kids', RECS='attendance_records', LOCAL_KEY='school-attendance-v1';
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso=d=>{const m=d.getMonth()+1,x=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(x<10?'0':'')+x;};
+const pretty=k=>{const p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});};
+const show=id=>{['loading','errorBox','login','onboard','app'].forEach(x=>$(x).hidden=(x!==id));};
+const fail=t=>{$('errorText').textContent=t;show('errorBox');};
+const store=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+const fetchStore=k=>{try{return localStorage.getItem(k)||'';}catch(e){return '';}};
+
+/* ---- Load the shared AppDesk Firebase config ---- */
+async function getConfig(){
+  const pick=c=>(c&&c.apiKey)?c:null;
+  try{const m=await import('../../firebase-config.js');const c=pick(m.firebaseConfig||m.default||m.config);if(c)return c;}catch(e){}
+  try{
+    await new Promise((ok,no)=>{const s=document.createElement('script');s.src='../../firebase-config.js';s.onload=ok;s.onerror=no;document.head.appendChild(s);});
+    if(typeof firebaseConfig!=='undefined'&&pick(firebaseConfig))return firebaseConfig;
+    if(pick(window.firebaseConfig))return window.firebaseConfig;
+  }catch(e){}
+  return null;
+}
+const cfg=await getConfig();
+if(!cfg){fail('Could not read firebase-config.js from the AppDesk folder. Place this app at appdesk/apps/attendance/index.html.');throw new Error('no config');}
+
+const app=getApps().length?getApp():initializeApp(cfg);
+const auth=getAuth(app);
+let db;
+try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});}
+catch(e){db=getFirestore(app);}
+
+/* ---- Small dialog (works inside AppDesk windows) ---- */
+function ask(text,withInput){
+  return new Promise(res=>{
+    const d=$('dlg'),inp=$('dlgInput');
+    $('dlgText').textContent=text;inp.hidden=!withInput;inp.value='';
+    let done=false;
+    const finish=v=>{if(done)return;done=true;d.close();res(v);};
+    $('dlgOk').onclick=e=>{e.preventDefault();finish(withInput?inp.value.trim():true);};
+    $('dlgCancel').onclick=()=>finish(withInput?'':false);
+    d.oncancel=e=>{e.preventDefault();finish(withInput?'':false);};
+    d.showModal();if(withInput)inp.focus();
+  });
+}
+
+/* ---- State ---- */
+let uid=null,email='',byName='',status=null,view=new Date(),importAsked=false;
+let fams=[],invites=[],famId=null,wantFam=null,famsReady=false,invReady=false;
+let famUnsubs=[],dataUnsubs=[];
+view.setDate(1);
+const data={kids:[],records:{},active:null};
+const recs=()=>data.records[data.active]||{};
+function say(t,err){const m=$('msg');m.textContent=t;m.className='msg'+(err?' err':'');}
+function setActive(id){data.active=id;store('attendance-active',id||'');}
+
+/* ---- Auth ---- */
+$('signIn').onclick=async()=>{
+  $('loginMsg').textContent='';
+  const p=new GoogleAuthProvider();
+  try{await signInWithPopup(auth,p);}
+  catch(e){
+    if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment'){try{await signInWithRedirect(auth,p);}catch(x){$('loginMsg').textContent=x.message;}}
+    else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')$('loginMsg').textContent=e.message;
+  }
+};
+$('signOut').onclick=$('signOut2').onclick=()=>signOut(auth);
+
+function cleanup(){
+  famUnsubs.forEach(u=>u());famUnsubs=[];stopData();
+  fams=[];invites=[];famId=null;famsReady=false;invReady=false;
+}
+onAuthStateChanged(auth,user=>{
+  cleanup();
+  if(!user){uid=null;show('login');return;}
+  uid=user.uid;email=(user.email||'').toLowerCase();
+  byName=(user.displayName||email||'').split(' ')[0];
+  $('who').textContent=user.displayName||user.email||'';
+  $('avatar').hidden=!user.photoURL;if(user.photoURL)$('avatar').src=user.photoURL;
+  show('loading');
+  famUnsubs.push(onSnapshot(query(collection(db,FAMS),where('members','array-contains',uid)),snap=>{
+    fams=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.created||0)-(b.created||0));
+    famsReady=true;refreshFamily();
+  },onErr));
+  if(email){
+    famUnsubs.push(onSnapshot(query(collection(db,FAMS),where('emails','array-contains',email)),snap=>{
+      invites=snap.docs.map(d=>({id:d.id,...d.data()})).filter(f=>!(f.members||[]).includes(uid));
+      invReady=true;refreshFamily();
+    },onErr));
+  }else invReady=true;
+});
+
+function onErr(e){
+  if(e.code==='permission-denied')fail('Firestore blocked this request. Add the attendance family rules to your AppDesk Firestore rules and publish them.');
+  else fail('Database error: '+e.message);
+}
+
+/* ---- Family ---- */
+function refreshFamily(){
+  if(!famsReady||!invReady)return;
+  if(!fams.length){stopData();famId=null;show('onboard');renderInvites('invList2');return;}
+  const f=fams.find(x=>x.id===wantFam)||fams.find(x=>x.id===fetchStore('attendance-family'))||fams[0];
+  const changed=f.id!==famId;
+  famId=f.id;wantFam=f.id;store('attendance-family',famId);
+  show('app');
+  $('famTitle').textContent=f.name;
+  const sel=$('famSel');sel.hidden=fams.length<2;
+  sel.innerHTML=fams.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===famId?' selected':'')+'>'+esc(x.name)+'</option>').join('');
+  renderInvites('invites');renderFamPanel(f);
+  if(changed)startData();
+}
+$('famSel').onchange=()=>{wantFam=$('famSel').value;refreshFamily();};
+function renderInvites(boxId){
+  const box=$(boxId);box.innerHTML='';
+  invites.forEach(f=>{
+    const d=document.createElement('div');d.className='invite';
+    d.innerHTML='<span>You are invited to join <b>'+esc(f.name)+'</b></span>';
+    const b=document.createElement('button');b.type='button';b.textContent='Join';
+    b.onclick=async()=>{
+      b.disabled=true;wantFam=f.id;
+      try{await updateDoc(doc(db,FAMS,f.id),{members:arrayUnion(uid)});}
+      catch(e){b.disabled=false;wantFam=null;fail('Could not join: '+e.message);}
+    };
+    d.appendChild(b);box.appendChild(d);
+  });
+}
+function renderFamPanel(f){
+  $('famCount').textContent=(f.members||[]).length;
+  $('famEmails').innerHTML=(f.emails||[]).map(e=>'<li>'+esc(e)+'</li>').join('');
+}
+$('famBtn').onclick=()=>{$('famPanel').hidden=!$('famPanel').hidden;};
+$('createFam').onclick=async()=>{
+  const name=$('famNameIn').value.trim()||'Our family';
+  const ref=doc(collection(db,FAMS));wantFam=ref.id;
+  try{await setDoc(ref,{name,owner:uid,members:[uid],emails:email?[email]:[],created:Date.now()});}
+  catch(e){$('onMsg').textContent='Could not create: '+e.message;}
+};
+$('invAdd').onclick=async()=>{
+  const v=$('invEmail').value.trim().toLowerCase(),m=$('invMsg');
+  if(!/^\S+@\S+\.\S+$/.test(v)){m.className='msg err';m.textContent='Enter a valid email address.';return;}
+  try{
+    await updateDoc(doc(db,FAMS,famId),{emails:arrayUnion(v)});
+    $('invEmail').value='';m.className='msg';m.textContent='Invited. Ask them to open this app and tap Join.';
+  }catch(e){m.className='msg err';m.textContent='Could not invite: '+e.message;}
+};
+
+/* ---- Family data listeners ---- */
+function stopData(){dataUnsubs.forEach(u=>u());dataUnsubs=[];data.kids=[];data.records={};data.active=null;}
+function startData(){
+  stopData();let first=true;
+  dataUnsubs.push(onSnapshot(query(collection(db,KIDS),where('familyId','==',famId)),snap=>{
+    data.kids=snap.docs.map(d=>({id:d.id,name:d.data().name,created:d.data().created||0})).sort((a,b)=>a.created-b.created);
+    const saved=fetchStore('attendance-active');
+    if(!data.kids.some(k=>k.id===data.active))setActive(data.kids.some(k=>k.id===saved)?saved:(data.kids[0]?data.kids[0].id:null));
+    renderAll();
+    if(first){first=false;loadDay();maybeImport();}
+  },onErr));
+  dataUnsubs.push(onSnapshot(query(collection(db,RECS),where('familyId','==',famId)),snap=>{
+    const r={};
+    snap.docs.forEach(d=>{const x=d.data();(r[x.kidId]=r[x.kidId]||{})[x.date]={s:x.s,r:x.r,n:x.n,by:x.by};});
+    data.records=r;
+    if(data.active){renderCal();renderRows();}
+  },onErr));
+}
+
+/* ---- One-time import of data saved by the older local-only version ---- */
+async function maybeImport(){
+  if(importAsked||data.kids.length)return;
+  let old=null;try{old=JSON.parse(localStorage.getItem(LOCAL_KEY)||'null');}catch(e){}
+  if(!old||!old.kids||!old.kids.length)return;
+  importAsked=true;
+  if(!await ask('Found '+old.kids.length+' child(ren) saved on this device. Import them to the family?'))return;
+  const ops=[];let t=Date.now();
+  old.kids.forEach(k=>{
+    ops.push([doc(db,KIDS,k.id),{familyId:famId,name:k.name,created:t++}]);
+    const R=(old.records&&old.records[k.id])||{};
+    Object.keys(R).forEach(date=>ops.push([doc(db,RECS,k.id+'_'+date),{familyId:famId,kidId:k.id,date,s:R[date].s,r:R[date].r||'',n:R[date].n||'',by:byName,updated:Date.now()}]));
+  });
+  for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>b.set(o[0],o[1]));await b.commit();}
+}
+
+/* ---- UI ---- */
+function renderKids(){
+  const box=$('kids');box.innerHTML='';
+  data.kids.forEach(k=>{
+    const b=document.createElement('button');b.className='kid';b.type='button';b.textContent=k.name;
+    b.setAttribute('aria-pressed',k.id===data.active);
+    b.onclick=()=>{setActive(k.id);renderAll();loadDay();};
+    box.appendChild(b);
+  });
+  const a=document.createElement('button');a.className='kid add';a.type='button';a.textContent='+ Add child';
+  a.onclick=addKid;box.appendChild(a);
+}
+async function addKid(){
+  const n=await ask("Child's name",true);
+  if(!n)return;
+  const ref=doc(collection(db,KIDS));
+  setActive(ref.id);
+  await setDoc(ref,{familyId:famId,name:n,created:Date.now()});
+  loadDay();
+}
+function setStatus(v){
+  status=v;
+  $('choice').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+  $('reasonBox').hidden=(v!=='no');
+}
+function loadDay(){
+  const r=recs()[$('date').value];
+  if(r){setStatus(r.s);$('reason').value=r.r||'';$('note').value=r.n||'';say('Editing saved record for this date.');}
+  else{setStatus(null);$('reason').value='';$('note').value='';say('');}
+  renderCal();
+}
+function renderCal(){
+  const cal=$('cal');cal.innerHTML='';
+  $('monthLabel').textContent=view.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  ['Su','Mo','Tu','We','Th','Fr','Sa'].forEach(d=>{const e=document.createElement('div');e.className='dow';e.textContent=d;cal.appendChild(e);});
+  const y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();
+  for(let i=0;i<first;i++){const e=document.createElement('div');e.className='day empty';cal.appendChild(e);}
+  const R=recs(),today=iso(new Date()),sel=$('date').value;let go=0,no=0;
+  for(let d=1;d<=days;d++){
+    const key=iso(new Date(y,m,d)),b=document.createElement('button'),r=R[key];
+    b.type='button';b.textContent=d;b.className='day';
+    if(r){b.classList.add(r.s);r.s==='go'?go++:no++;b.title=r.s==='go'?'Went to school':'Absent: '+(r.r||'');}
+    if(key===today)b.classList.add('today');
+    if(key===sel)b.classList.add('sel');
+    b.setAttribute('aria-label',pretty(key)+(r?(r.s==='go'?', went to school':', absent'):''));
+    b.onclick=()=>{$('date').value=key;loadDay();};
+    cal.appendChild(b);
+  }
+  $('sGo').textContent=go;$('sNo').textContent=no;
+  $('sPct').textContent=(go+no)?Math.round(go*100/(go+no))+'%':'0%';
+}
+function renderRows(){
+  const R=recs(),f=$('filter').value,ym=iso(view).slice(0,7);
+  const keys=Object.keys(R).sort().reverse().filter(k=>f==='no'?R[k].s==='no':f==='month'?k.slice(0,7)===ym:true);
+  const tb=$('rows');tb.innerHTML='';
+  $('none').hidden=keys.length>0;
+  keys.forEach(k=>{
+    const r=R[k],tr=document.createElement('tr');
+    tr.innerHTML='<td>'+esc(pretty(k))+'</td><td><span class="tag '+r.s+'">'+(r.s==='go'?'Went':'Absent')+'</span></td>'+
+      '<td>'+esc(r.s==='no'?r.r:'')+'</td><td>'+esc(r.n)+'</td><td>'+esc(r.by)+'</td>'+
+      '<td><button class="link" data-a="e">Edit</button><button class="link" data-a="d">Delete</button></td>';
+    tr.querySelector('[data-a=e]').onclick=()=>{$('date').value=k;loadDay();window.scrollTo({top:0,behavior:'smooth'});};
+    tr.querySelector('[data-a=d]').onclick=async()=>{
+      if(await ask('Delete the record for '+pretty(k)+'?')){await deleteDoc(doc(db,RECS,data.active+'_'+k));setStatus(null);say('');}
+    };
+    tb.appendChild(tr);
+  });
+}
+function renderAll(){
+  $('main').hidden=!data.kids.length;
+  renderKids();
+  if(data.kids.length){renderCal();renderRows();}
+}
+
+/* ---- Actions ---- */
+$('save').onclick=async()=>{
+  const date=$('date').value;
+  if(!data.active){say('Add a child first.',true);return;}
+  if(!date){say('Pick a date.',true);return;}
+  if(!status){say('Choose "Went to school" or "Did not go".',true);return;}
+  const reason=$('reason').value;
+  if(status==='no'&&!reason){say('Select a reason for the absence.',true);return;}
+  $('save').disabled=true;
+  try{
+    await setDoc(doc(db,RECS,data.active+'_'+date),{familyId:famId,kidId:data.active,date,s:status,r:status==='no'?reason:'',n:$('note').value.trim(),by:byName,updated:Date.now()});
+    say('Saved for '+pretty(date)+'.');
+  }catch(e){say('Could not save: '+e.message,true);}
+  $('save').disabled=false;
+};
+$('csv').onclick=()=>{
+  const R=recs(),rows=[['Date','Status','Reason','Note','Marked by']];
+  Object.keys(R).sort().forEach(k=>rows.push([k,R[k].s==='go'?'Went':'Absent',R[k].r,R[k].n,R[k].by]));
+  const text=rows.map(r=>r.map(c=>'"'+String(c||'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const kid=data.kids.find(k=>k.id===data.active);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
+  a.download='attendance-'+(kid?kid.name:'child')+'.csv';
+  document.body.appendChild(a);a.click();a.remove();
+};
+$('removeKid').onclick=async()=>{
+  const kid=data.kids.find(k=>k.id===data.active);
+  if(!kid||!await ask('Remove '+kid.name+' and all their records for the whole family?'))return;
+  const R=recs();
+  await Promise.all(Object.keys(R).map(d=>deleteDoc(doc(db,RECS,kid.id+'_'+d))));
+  await deleteDoc(doc(db,KIDS,kid.id));
+  loadDay();
+};
+$('choice').onclick=e=>{const b=e.target.closest('button');if(b)setStatus(b.dataset.v);};
+$('date').onchange=()=>{const p=$('date').value.split('-');if(p.length===3)view=new Date(+p[0],+p[1]-1,1);loadDay();renderRows();};
+$('filter').onchange=renderRows;
+$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);renderCal();renderRows();};
+$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);renderCal();renderRows();};
+$('date').value=iso(new Date());
+</script>
+</body>
+</html>
