@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Attendance Register</title>
+<style>
+:root{
+  --bg:#f5f3ee; --paper:#fffefb; --ink:#1f2a44; --muted:#6a7288; --line:#dcd8cc;
+  --go:#1f8a4c; --go-bg:#dff3e6; --no:#c8372d; --no-bg:#fbe3df; --accent:#1f2a44; --accent-ink:#fff;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141a2b; --paper:#1c2438; --ink:#e8eaf2; --muted:#9aa3bb; --line:#2f3a56;
+  --go:#4fc882; --go-bg:#173826; --no:#ff7a6e; --no-bg:#43211f; --accent:#e8eaf2; --accent-ink:#141a2b;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.7rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+.kids{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.kid{border:2px solid var(--line);background:var(--paper);color:var(--ink);padding:8px 16px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer}
+.kid[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.add{border-style:dashed;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:1.05rem;margin:0 0 12px}
+label{display:block;font-weight:700;font-size:.9rem;margin:12px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{resize:vertical;min-height:64px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.choice button{padding:14px 8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.choice button[data-v="go"][aria-pressed="true"]{background:var(--go-bg);border-color:var(--go);color:var(--go)}
+.choice button[data-v="no"][aria-pressed="true"]{background:var(--no-bg);border-color:var(--no);color:var(--no)}
+.save{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.msg{min-height:1.3em;margin:8px 0 0;font-size:.9rem;color:var(--muted)}
+.msg.err{color:var(--no)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.stat{border-radius:8px;padding:10px;text-align:center;background:var(--bg)}
+.stat b{display:block;font-size:1.5rem}
+.stat span{font-size:.8rem;color:var(--muted)}
+.stat.g b{color:var(--go)} .stat.r b{color:var(--no)}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cal-head button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:4px 12px;font:inherit;font-size:1.1rem;cursor:pointer}
+.cal-head strong{font-size:1rem}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dow{text-align:center;font-size:.75rem;color:var(--muted);padding-bottom:2px}
+.day{aspect-ratio:1;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:.9rem;cursor:pointer;padding:0}
+.day.empty{border:0;background:none;cursor:default}
+.day.go{background:var(--go-bg);border-color:var(--go);color:var(--go);font-weight:700}
+.day.no{background:var(--no-bg);border-color:var(--no);color:var(--no);font-weight:700}
+.day.sel{outline:3px solid var(--accent);outline-offset:1px}
+.day.today{text-decoration:underline}
+.legend{display:flex;gap:14px;font-size:.8rem;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.full{grid-column:1/-1}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar button,.bar select{width:auto;padding:8px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;font:inherit;cursor:pointer}
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:520px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.85rem;color:var(--muted)}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.85rem;font-weight:700}
+.tag.go{background:var(--go-bg);color:var(--go)} .tag.no{background:var(--no-bg);color:var(--no)}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer;padding:2px 6px}
+.empty-note{color:var(--muted);padding:16px 0;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>School Attendance Register</h1>
+  <p class="sub">Mark whether your child went to school each day, and why if they didn't.</p>
+
+  <div class="kids" id="kids" role="group" aria-label="Choose child"></div>
+
+  <div class="grid" id="main">
+    <section class="card" aria-labelledby="markT">
+      <h2 id="markT">Mark attendance</h2>
+      <label for="date">Date</label>
+      <input type="date" id="date">
+      <label>Did they go to school?</label>
+      <div class="choice" id="choice">
+        <button type="button" data-v="go" aria-pressed="false">Went to school</button>
+        <button type="button" data-v="no" aria-pressed="false">Did not go</button>
+      </div>
+      <div id="reasonBox" hidden>
+        <label for="reason">Reason</label>
+        <select id="reason">
+          <option value="">Select a reason</option>
+          <option>Sick / fever</option>
+          <option>Doctor or hospital visit</option>
+          <option>Family function</option>
+          <option>Travel / trip</option>
+          <option>School holiday</option>
+          <option>Bad weather</option>
+          <option>Transport problem</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <label for="note">Note (optional)</label>
+      <textarea id="note" placeholder="e.g. Fever since last night"></textarea>
+      <button class="save" id="save" type="button">Save attendance</button>
+      <p class="msg" id="msg" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="calT">
+      <h2 id="calT">Month view</h2>
+      <div class="stats">
+        <div class="stat g"><b id="sGo">0</b><span>Went</span></div>
+        <div class="stat r"><b id="sNo">0</b><span>Absent</span></div>
+        <div class="stat"><b id="sPct">0%</b><span>Attendance</span></div>
+      </div>
+      <div class="cal-head">
+        <button type="button" id="prev" aria-label="Previous month">‹</button>
+        <strong id="monthLabel"></strong>
+        <button type="button" id="next" aria-label="Next month">›</button>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="legend">
+        <span><i style="background:var(--go)"></i>Went</span>
+        <span><i style="background:var(--no)"></i>Absent</span>
+      </div>
+    </section>
+
+    <section class="card full" aria-labelledby="histT">
+      <h2 id="histT">History</h2>
+      <div class="bar">
+        <select id="filter" aria-label="Filter history">
+          <option value="all">All records</option>
+          <option value="month">This month only</option>
+          <option value="no">Absences only</option>
+        </select>
+        <button type="button" id="csv">Download CSV</button>
+        <button type="button" id="removeKid">Remove this child</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Date</th><th>Status</th><th>Reason</th><th>Note</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="empty-note" id="none" hidden>No records yet. Mark a day above to start.</div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+  var KEY='school-attendance-v1';
+  var data={kids:[],records:{},active:null};
+  var status=null, view=new Date();
+  view.setDate(1);
+
+  function load(){
+    try{var raw=localStorage.getItem(KEY);if(raw){var d=JSON.parse(raw);if(d&&d.kids)data=d;}}catch(e){}
+  }
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}}
+  function $(id){return document.getElementById(id);}
+  function iso(d){var m=d.getMonth()+1,day=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(day<10?'0':'')+day;}
+  function recs(){return (data.records[data.active]||{});}
+  function esc(s){return String(s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function pretty(k){var p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});}
+  function say(t,err){var m=$('msg');m.textContent=t;m.className='msg'+(err?' err':'');}
+
+  function renderKids(){
+    var box=$('kids');box.innerHTML='';
+    data.kids.forEach(function(k){
+      var b=document.createElement('button');b.className='kid';b.type='button';b.textContent=k.name;
+      b.setAttribute('aria-pressed',k.id===data.active);
+      b.onclick=function(){data.active=k.id;save();renderAll();loadDay();};
+      box.appendChild(b);
+    });
+    var a=document.createElement('button');a.className='kid add';a.type='button';a.textContent='+ Add child';
+    a.onclick=addKid;box.appendChild(a);
+  }
+  function addKid(){
+    var n=prompt("Child's name");
+    if(!n||!n.trim())return;
+    var id='k'+Date.now();
+    data.kids.push({id:id,name:n.trim()});data.records[id]={};data.active=id;
+    save();renderAll();loadDay();
+  }
+  function setStatus(v){
+    status=v;
+    var bs=$('choice').querySelectorAll('button');
+    for(var i=0;i<bs.length;i++)bs[i].setAttribute('aria-pressed',bs[i].dataset.v===v);
+    $('reasonBox').hidden=(v!=='no');
+  }
+  function loadDay(){
+    var r=recs()[$('date').value];
+    if(r){setStatus(r.s);$('reason').value=r.r||'';$('note').value=r.n||'';say('Editing saved record for this date.');}
+    else{setStatus(null);$('reason').value='';$('note').value='';say('');}
+    renderCal();
+  }
+  function renderCal(){
+    var cal=$('cal');cal.innerHTML='';
+    $('monthLabel').textContent=view.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+    ['Su','Mo','Tu','We','Th','Fr','Sa'].forEach(function(d){var e=document.createElement('div');e.className='dow';e.textContent=d;cal.appendChild(e);});
+    var y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();
+    for(var i=0;i<first;i++){var e=document.createElement('div');e.className='day empty';cal.appendChild(e);}
+    var R=recs(),today=iso(new Date()),sel=$('date').value,go=0,no=0;
+    for(var d=1;d<=days;d++){
+      var key=iso(new Date(y,m,d)),b=document.createElement('button');
+      b.type='button';b.textContent=d;b.className='day';
+      var r=R[key];
+      if(r){b.classList.add(r.s);if(r.s==='go')go++;else no++;b.title=r.s==='go'?'Went to school':'Absent: '+(r.r||'');}
+      if(key===today)b.classList.add('today');
+      if(key===sel)b.classList.add('sel');
+      b.setAttribute('aria-label',pretty(key)+(r?(r.s==='go'?', went to school':', absent'):''));
+      (function(k){b.onclick=function(){$('date').value=k;loadDay();};})(key);
+      cal.appendChild(b);
+    }
+    $('sGo').textContent=go;$('sNo').textContent=no;
+    $('sPct').textContent=(go+no)?Math.round(go*100/(go+no))+'%':'0%';
+  }
+  function renderRows(){
+    var R=recs(),keys=Object.keys(R).sort().reverse(),f=$('filter').value;
+    var ym=iso(view).slice(0,7);
+    keys=keys.filter(function(k){
+      if(f==='no')return R[k].s==='no';
+      if(f==='month')return k.slice(0,7)===ym;
+      return true;
+    });
+    var tb=$('rows');tb.innerHTML='';
+    $('none').hidden=keys.length>0;
+    keys.forEach(function(k){
+      var r=R[k],tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(pretty(k))+'</td>'+
+        '<td><span class="tag '+r.s+'">'+(r.s==='go'?'Went':'Absent')+'</span></td>'+
+        '<td>'+esc(r.s==='no'?r.r:'')+'</td><td>'+esc(r.n)+'</td>'+
+        '<td><button class="link" data-a="e">Edit</button><button class="link" data-a="d">Delete</button></td>';
+      tr.querySelector('[data-a=e]').onclick=function(){$('date').value=k;loadDay();window.scrollTo({top:0,behavior:'smooth'});};
+      tr.querySelector('[data-a=d]').onclick=function(){
+        if(confirm('Delete the record for '+pretty(k)+'?')){delete data.records[data.active][k];save();renderAll();loadDay();}
+      };
+      tb.appendChild(tr);
+    });
+  }
+  function renderAll(){
+    var has=data.kids.length>0;
+    $('main').hidden=!has;
+    renderKids();
+    if(has){renderCal();renderRows();}
+  }
+  function onSave(){
+    var date=$('date').value;
+    if(!date){say('Pick a date.',true);return;}
+    if(!status){say('Choose "Went to school" or "Did not go".',true);return;}
+    var reason=$('reason').value;
+    if(status==='no'&&!reason){say('Select a reason for the absence.',true);return;}
+    if(!data.records[data.active])data.records[data.active]={};
+    data.records[data.active][date]={s:status,r:status==='no'?reason:'',n:$('note').value.trim()};
+    save();renderCal();renderRows();say('Saved for '+pretty(date)+'.');
+  }
+  function csv(){
+    var R=recs(),rows=[['Date','Status','Reason','Note']];
+    Object.keys(R).sort().forEach(function(k){rows.push([k,R[k].s==='go'?'Went':'Absent',R[k].r,R[k].n]);});
+    var text=rows.map(function(r){return r.map(function(c){return '"'+String(c||'').replace(/"/g,'""')+'"';}).join(',');}).join('\n');
+    var kid=data.kids.filter(function(k){return k.id===data.active;})[0];
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
+    a.download='attendance-'+(kid?kid.name:'child')+'.csv';
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+  }
+  function removeKid(){
+    var kid=data.kids.filter(function(k){return k.id===data.active;})[0];
+    if(!kid||!confirm('Remove '+kid.name+' and all their records?'))return;
+    data.kids=data.kids.filter(function(k){return k.id!==kid.id;});
+    delete data.records[kid.id];
+    data.active=data.kids.length?data.kids[0].id:null;
+    save();renderAll();if(data.active)loadDay();
+  }
+
+  load();
+  $('date').value=iso(new Date());
+  if(!data.kids.length){
+    $('main').hidden=true;
+    var n=prompt("Welcome! Enter your child's name to begin");
+    if(n&&n.trim()){var id='k'+Date.now();data.kids.push({id:id,name:n.trim()});data.records[id]={};data.active=id;save();}
+  }
+  if(!data.active&&data.kids.length)data.active=data.kids[0].id;
+  $('choice').onclick=function(e){var b=e.target.closest('button');if(b)setStatus(b.dataset.v);};
+  $('date').onchange=function(){var p=$('date').value.split('-');if(p.length===3){view=new Date(+p[0],+p[1]-1,1);}loadDay();renderRows();};
+  $('save').onclick=onSave;
+  $('csv').onclick=csv;
+  $('removeKid').onclick=removeKid;
+  $('filter').onchange=renderRows;
+  $('prev').onclick=function(){view=new Date(view.getFullYear(),view.getMonth()-1,1);renderCal();renderRows();};
+  $('next').onclick=function(){view=new Date(view.getFullYear(),view.getMonth()+1,1);renderCal();renderRows();};
+  renderAll();
+  if(data.active)loadDay();
+})();
+</script>
+</body>
+</html>
