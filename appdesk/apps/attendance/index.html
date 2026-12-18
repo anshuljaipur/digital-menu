@@ -168,7 +168,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
         <button type="button" id="invAdd">Invite</button>
       </div>
       <p class="msg" id="invMsg" role="status"></p>
-      <p class="hint">They open this app, sign in with that Google account and tap Join.</p>
+      <p class="hint">The invitation email has the app link. They sign in with that Google account and tap Join.</p>
     </section>
 
     <div class="kids" id="kids" role="group" aria-label="Choose child"></div>
@@ -424,7 +424,15 @@ function renderInvites(boxId){
 }
 function renderFamPanel(f){
   $('famCount').textContent=(f.members||[]).length;
-  $('famEmails').innerHTML=(f.emails||[]).map(e=>'<li>'+esc(e)+'</li>').join('');
+  const ul=$('famEmails');ul.innerHTML='';
+  (f.emails||[]).forEach(e=>{
+    const li=document.createElement('li');li.append(e+' ');
+    if(e!==email){
+      const b=document.createElement('button');b.className='link';b.type='button';b.textContent='Send invite again';
+      b.onclick=()=>inviteFlow(e,true);li.appendChild(b);
+    }
+    ul.appendChild(li);
+  });
 }
 $('famBtn').onclick=()=>{$('famPanel').hidden=!$('famPanel').hidden;};
 $('createFam').onclick=async()=>{
@@ -433,13 +441,48 @@ $('createFam').onclick=async()=>{
   try{await setDoc(ref,{name,owner:uid,members:[uid],emails:email?[email]:[],created:Date.now()});}
   catch(e){$('onMsg').textContent='Could not create: '+e.message;}
 };
-$('invAdd').onclick=async()=>{
+/* ---- Invitation emails ----
+   To send emails directly (no mail app opening): create a free EmailJS account (emailjs.com), add an email
+   service and a template whose "To email" is {{to_email}} and whose text can use {{family_name}}, {{from_name}}
+   and {{app_link}}, then fill these three values. If left empty, Invite opens your mail app with the message ready. */
+const EMAILJS={publicKey:'',serviceId:'',templateId:''};
+const appLink=()=>location.origin+location.pathname;
+function sendInvite(to){
+  const f=fams.find(x=>x.id===famId)||{name:'our family'},from=byName||'A family member';
+  if(EMAILJS.publicKey&&EMAILJS.serviceId&&EMAILJS.templateId){
+    return fetch('https://api.emailjs.com/api/v1.0/email/send',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({service_id:EMAILJS.serviceId,template_id:EMAILJS.templateId,user_id:EMAILJS.publicKey,
+        template_params:{to_email:to,family_name:f.name,from_name:from,app_link:appLink()}})
+    }).then(async r=>{if(!r.ok)throw new Error(await r.text());return 'sent';});
+  }
+  const subject='Join "'+f.name+'" on School Attendance';
+  const body=from+' invited you to the family "'+f.name+'" on School Attendance.\n\n1. Open: '+appLink()+'\n2. Sign in with this Google account: '+to+'\n3. Tap Join\n';
+  const a=document.createElement('a');
+  a.href='mailto:'+to+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+  return Promise.resolve('opened');
+}
+async function inviteFlow(to,already){
+  const m=$('invMsg');m.className='msg';m.textContent='Sending…';
+  const sent=sendInvite(to);sent.catch(()=>{});          /* started inside the tap so mail apps are allowed to open */
+  if(!already){
+    try{await updateDoc(doc(db,FAMS,famId),{emails:arrayUnion(to)});}
+    catch(e){m.className='msg err';m.textContent='Could not invite: '+e.message;return;}
+  }
+  try{
+    const how=await sent;
+    m.textContent=how==='sent'?'Invitation emailed to '+to+'.':'Your mail app opened with the invitation. Press send there.';
+  }catch(e){
+    m.className='msg err';
+    m.textContent='Invite saved, but the email could not be sent ('+e.message+'). Ask them to open the app and tap Join.';
+  }
+}
+$('invAdd').onclick=()=>{
   const v=$('invEmail').value.trim().toLowerCase(),m=$('invMsg');
   if(!/^\S+@\S+\.\S+$/.test(v)){m.className='msg err';m.textContent='Enter a valid email address.';return;}
-  try{
-    await updateDoc(doc(db,FAMS,famId),{emails:arrayUnion(v)});
-    $('invEmail').value='';m.className='msg';m.textContent='Invited. Ask them to open this app and tap Join.';
-  }catch(e){m.className='msg err';m.textContent='Could not invite: '+e.message;}
+  $('invEmail').value='';
+  inviteFlow(v,false);
 };
 
 /* ---- Family data listeners ---- */
