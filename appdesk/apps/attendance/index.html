@@ -249,7 +249,7 @@ const fetchStore=k=>{try{return localStorage.getItem(k)||'';}catch(e){return '';
 /* ---- Load the shared AppDesk Firebase config ---- */
 async function getConfig(){
   const pick=c=>(c&&c.apiKey)?c:null;
-  try{const m=await import('../../firebase-config.js');const c=pick(m.firebaseConfig||m.default||m.config);if(c)return c;}catch(e){}
+  try{const m=await import('../../../firebase-config.js');const c=pick(m.firebaseConfig||m.default||m.config);if(c)return c;}catch(e){}
   try{
     await new Promise((ok,no)=>{const s=document.createElement('script');s.src='../../firebase-config.js';s.onload=ok;s.onerror=no;document.head.appendChild(s);});
     if(typeof firebaseConfig!=='undefined'&&pick(firebaseConfig))return firebaseConfig;
