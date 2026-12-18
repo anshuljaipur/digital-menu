@@ -121,6 +121,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
     <h1>Can't connect</h1>
     <p id="errorText"></p>
     <pre class="log" id="errorLog" hidden></pre>
+    <p><button class="ghost" id="retry" type="button">Reload</button> <button class="ghost" id="signOut3" type="button">Sign out</button></p>
   </div>
 
   <div id="login" class="center" hidden>
@@ -156,6 +157,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
       </div>
     </div>
 
+    <p class="msg err" id="warn"></p>
     <div id="invites"></div>
 
     <section class="card" id="famPanel" hidden style="margin-bottom:16px">
@@ -343,7 +345,7 @@ function ask(text,withInput){
 }
 
 /* ---- State ---- */
-let uid=null,email='',byName='',status=null,view=new Date(),importAsked=false;
+let uid=null,email='',rawEmail='',byName='',status=null,view=new Date(),importAsked=false;
 let fams=[],invites=[],famId=null,wantFam=null,famsReady=false,invReady=false;
 let famUnsubs=[],dataUnsubs=[];
 view.setDate(1);
@@ -362,7 +364,8 @@ $('signIn').onclick=async()=>{
     else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')$('loginMsg').textContent=e.message;
   }
 };
-$('signOut').onclick=$('signOut2').onclick=()=>signOut(auth);
+$('signOut').onclick=$('signOut2').onclick=$('signOut3').onclick=()=>signOut(auth);
+$('retry').onclick=()=>location.reload();
 
 function cleanup(){
   famUnsubs.forEach(u=>u());famUnsubs=[];stopData();
@@ -371,7 +374,7 @@ function cleanup(){
 onAuthStateChanged(auth,user=>{
   cleanup();
   if(!user){uid=null;show('login');return;}
-  uid=user.uid;email=(user.email||'').toLowerCase();
+  uid=user.uid;email=(user.email||'').toLowerCase();rawEmail=user.email||'';
   byName=(user.displayName||email||'').split(' ')[0];
   $('who').textContent=user.displayName||user.email||'';
   $('avatar').hidden=!user.photoURL;if(user.photoURL)$('avatar').src=user.photoURL;
@@ -379,18 +382,31 @@ onAuthStateChanged(auth,user=>{
   famUnsubs.push(onSnapshot(query(collection(db,FAMS),where('members','array-contains',uid)),snap=>{
     fams=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.created||0)-(b.created||0));
     famsReady=true;refreshFamily();
-  },onErr));
-  if(email){
-    famUnsubs.push(onSnapshot(query(collection(db,FAMS),where('emails','array-contains',email)),snap=>{
+  },onErr('families')));
+  if(rawEmail){
+    famUnsubs.push(onSnapshot(query(collection(db,FAMS),where('emails','array-contains',rawEmail)),snap=>{
       invites=snap.docs.map(d=>({id:d.id,...d.data()})).filter(f=>!(f.members||[]).includes(uid));
       invReady=true;refreshFamily();
-    },onErr));
+    },e=>{
+      console.error('Firestore invitations',e);
+      invites=[];invReady=true;
+      warn('Could not check for invitations ('+(e.code||e.message)+'). The rest of the app still works.');
+      refreshFamily();
+    }));
   }else invReady=true;
 });
 
-function onErr(e){
-  if(e.code==='permission-denied')fail('Firestore blocked this request. Add the attendance family rules to your AppDesk Firestore rules and publish them.');
-  else fail('Database error: '+e.message);
+function warn(t){$('warn').textContent=t;$('onMsg').textContent=t;}
+function onErr(label){
+  return e=>{
+    console.error('Firestore',label,e);
+    const denied=e.code==='permission-denied';
+    fail(denied
+      ?'Firestore denied reading "'+label+'". Check that the attendance rules are published in the Firebase project below, then reload.'
+      :'Database error while reading "'+label+'": '+e.message);
+    $('errorLog').textContent='error: '+(e.code||'none')+'\nreading: '+label+'\nproject: '+cfg.projectId+'\nsigned in as: '+(email||'unknown');
+    $('errorLog').hidden=false;
+  };
 }
 
 /* ---- Family ---- */
@@ -495,13 +511,13 @@ function startData(){
     if(!data.kids.some(k=>k.id===data.active))setActive(data.kids.some(k=>k.id===saved)?saved:(data.kids[0]?data.kids[0].id:null));
     renderAll();
     if(first){first=false;loadDay();maybeImport();}
-  },onErr));
+  },onErr('children')));
   dataUnsubs.push(onSnapshot(query(collection(db,RECS),where('familyId','==',famId)),snap=>{
     const r={};
     snap.docs.forEach(d=>{const x=d.data();(r[x.kidId]=r[x.kidId]||{})[x.date]={s:x.s,r:x.r,n:x.n,by:x.by};});
     data.records=r;
     if(data.active){renderCal();renderRows();}
-  },onErr));
+  },onErr('attendance records')));
 }
 
 /* ---- One-time import of data saved by the older local-only version ---- */
