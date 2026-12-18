@@ -80,6 +80,7 @@ th{font-size:.85rem;color:var(--muted)}
 .famrow{display:flex;gap:8px}
 .famrow input{flex:1}
 .famrow button{padding:10px 16px;border:0;border-radius:6px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;cursor:pointer}
+.log{text-align:left;white-space:pre-wrap;word-break:break-word;font-size:.75rem;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:10px;color:var(--muted)}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);padding:20px;max-width:360px;width:calc(100% - 32px)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
@@ -93,6 +94,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
   <div id="errorBox" class="center" hidden>
     <h1>Can't connect</h1>
     <p id="errorText"></p>
+    <pre class="log" id="errorLog" hidden></pre>
   </div>
 
   <div id="login" class="center" hidden>
@@ -246,19 +248,53 @@ const fail=t=>{$('errorText').textContent=t;show('errorBox');};
 const store=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
 const fetchStore=k=>{try{return localStorage.getItem(k)||'';}catch(e){return '';}};
 
-/* ---- Load the shared AppDesk Firebase config ---- */
-async function getConfig(){
-  const pick=c=>(c&&c.apiKey)?c:null;
-  try{const m=await import('firebase-config.js');const c=pick(m.firebaseConfig||m.default||m.config);if(c)return c;}catch(e){}
-  try{
-    await new Promise((ok,no)=>{const s=document.createElement('script');s.src='../../firebase-config.js';s.onload=ok;s.onerror=no;document.head.appendChild(s);});
-    if(typeof firebaseConfig!=='undefined'&&pick(firebaseConfig))return firebaseConfig;
-    if(pick(window.firebaseConfig))return window.firebaseConfig;
-  }catch(e){}
+/* ---- Firebase config ----
+   Easiest and most reliable: paste your config object here, e.g.
+   const INLINE_CONFIG = {apiKey:"...",authDomain:"...",projectId:"appdesk-f7c37",storageBucket:"...",messagingSenderId:"...",appId:"..."};
+   If left as null, the app looks for firebase-config.js in the paths below. */
+const INLINE_CONFIG = null;
+const CONFIG_PATHS = ['./firebase-config.js','../../firebase-config.js','../firebase-config.js'];
+
+const looks=o=>!!(o&&typeof o==='object'&&typeof o.apiKey==='string'&&o.projectId);
+function find(o,depth){
+  if(!o||(typeof o!=='object'&&typeof o!=='function'))return null;
+  if(looks(o))return o;
+  if(o.options&&looks(o.options))return o.options;           /* an initialized Firebase app */
+  if((depth||0)<2){for(const k of Object.keys(o)){try{const r=find(o[k],(depth||0)+1);if(r)return r;}catch(e){}}}
   return null;
 }
-const cfg=await getConfig();
-if(!cfg){fail('Could not read firebase-config.js from the AppDesk folder. Place this app at appdesk/apps/attendance/index.html.');throw new Error('no config');}
+function fromGlobals(){
+  for(const n of ['firebaseConfig','firebaseCfg','FIREBASE_CONFIG','firebase_config','config']){
+    try{const v=new Function('return typeof '+n+'!=="undefined"?'+n+':null')();if(looks(v))return v;}catch(e){}
+  }
+  for(const k of Object.keys(window)){try{if(looks(window[k]))return window[k];}catch(e){}}
+  try{if(window.firebase&&window.firebase.apps&&window.firebase.apps[0]&&looks(window.firebase.apps[0].options))return window.firebase.apps[0].options;}catch(e){}
+  return null;
+}
+async function getConfig(log){
+  if(looks(INLINE_CONFIG))return INLINE_CONFIG;
+  for(const p of CONFIG_PATHS){
+    try{
+      const ns=await import(p);const c=find(ns);if(c)return c;
+      log.push(p+': loaded as a module (exports: '+(Object.keys(ns).join(', ')||'none')+') but no Firebase config inside');
+    }catch(e){log.push(p+' as module: '+((e&&e.message)||e));}
+    try{
+      await new Promise((ok,no)=>{const s=document.createElement('script');s.src=p;s.onload=ok;s.onerror=()=>no(new Error('file not found or blocked'));document.head.appendChild(s);});
+      const c=fromGlobals();if(c)return c;
+      log.push(p+' as script: loaded but no config object found');
+    }catch(e){log.push(p+' as script: '+e.message);}
+  }
+  return null;
+}
+const cfgLog=[];
+const cfg=await getConfig(cfgLog);
+if(!cfg){
+  let t='Could not find your Firebase config. Fix: paste your config object into INLINE_CONFIG near the top of this script.';
+  if(location.protocol==='file:')t+=' You are opening the file directly from disk; open it from your GitHub Pages address instead, because browsers block loading modules from local files.';
+  fail(t);
+  $('errorLog').textContent=cfgLog.join('\n');$('errorLog').hidden=!cfgLog.length;
+  throw new Error('no config');
+}
 
 const app=getApps().length?getApp():initializeApp(cfg);
 const auth=getAuth(app);
