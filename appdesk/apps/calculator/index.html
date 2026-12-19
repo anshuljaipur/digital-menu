@@ -12,10 +12,41 @@
 html{touch-action:manipulation}
 button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #keys button{transition:transform .06s,filter .06s}#keys button.pr{transform:scale(.93);filter:brightness(.9)}
+#hbtn,#out2,#hclose{display:none}
+@media (max-width:640px){
+ html,body{background:#000!important}
+ body{position:relative;padding:0!important;max-width:none;color:#fff!important;font-family:-apple-system,"SF Pro Display",system-ui,sans-serif!important;height:100vh;height:100dvh;overflow:hidden}
+ h1{display:none}
+ .calc{display:block;height:100vh;height:100dvh}
+ .calc>.card:first-child{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;margin:0;padding:0 0 calc(10px + env(safe-area-inset-bottom,0px))!important;height:100vh;height:100dvh;display:flex;flex-direction:column;justify-content:flex-end}
+ #mem{order:0;color:#ff9f0a;padding:0 24px;font-size:14px}
+ #res{order:1;font-size:26px;text-align:right;padding:0 24px!important;min-height:34px;color:#8e8e93!important;background:transparent!important;box-shadow:none!important}
+ #ex{order:2;font-size:88px;font-weight:300;text-align:right;padding:0 24px 12px!important;white-space:nowrap;overflow:hidden;min-height:100px;line-height:1.1;word-break:normal;color:#fff!important;background:transparent!important;box-shadow:none!important}
+ #pad{order:3;--d:max(54px,min(calc((100vw - 56px)/4),calc((100dvh - 330px)/5)))}
+ body.adv #pad{--d:max(46px,min(calc((100vw - 56px)/4),calc((100dvh - 540px)/5)))}
+ #adv{grid-template-columns:repeat(4,var(--d));gap:8px;justify-content:center;margin-bottom:8px}
+ body.adv #adv{display:grid}
+ #keys{display:grid;grid-template-columns:repeat(4,var(--d));gap:8px;justify-content:center;margin:0}
+ #pad button{width:var(--d)!important;height:var(--d)!important;aspect-ratio:1;padding:0!important;border:0!important;border-radius:50%!important;font-size:calc(var(--d)*.46)!important;font-weight:400;background:#2c2c2e!important;color:#fff!important;box-shadow:none!important;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+ #pad .f{background:#636366!important}
+ #pad .o,#pad .eq{background:#ff9f0a!important}
+ #pad .eq{grid-column:auto!important}
+ #pad .t svg{width:calc(var(--d)*.42);height:calc(var(--d)*.42)}
+ #adv button{height:calc(var(--d)*.78)!important;border-radius:999px!important;font-size:calc(var(--d)*.3)!important}
+ #pad .m{color:#ff9f0a!important}
+ #pad button.pr{filter:brightness(1.4)}
+ #hbtn{display:grid;position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:18px;background:transparent;border:0;color:#ff9f0a;padding:6px;z-index:5}
+ #hcard{display:none}
+ body.hist #hcard{display:block;position:fixed;inset:0;z-index:50;border-radius:0!important;margin:0;background:#1c1c1e!important;color:#fff!important;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 24px!important;border:0!important}
+ #out2,#hclose{display:inline-block}
+ #hcard .h{border-color:#3a3a3c}#hcard .h span:hover{background:#2c2c2e}
+ #hcard button.sm{background:#2c2c2e!important;color:#fff!important;border:0!important;box-shadow:none!important}
+}
 </style></head><body>
 <h1>🧮 Calculator <button class="sm" id="out">Sign out</button></h1>
-<div class="calc"><div class="card"><div id="mem"></div><div id="ex"></div><div id="res"></div><div id="keys"></div></div>
-<div class="card"><div class="row" style="justify-content:space-between"><b>History</b><button class="sm" id="ch">Clear</button></div><div class="mut" style="font-size:12px">Tap an expression to edit it, or a result to continue from it.</div><div id="hist"></div></div></div>
+<button id="hbtn" aria-label="History"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
+<div class="calc"><div class="card"><div id="mem"></div><div id="ex"></div><div id="res"></div><div id="pad"><div id="adv"></div><div id="keys"></div></div></div>
+<div class="card" id="hcard"><div class="row" style="justify-content:space-between"><b>History</b><span class="row"><button class="sm" id="ch">Clear</button><button class="sm" id="out2">Sign out</button><button class="sm" id="hclose">Done</button></span></div><div class="mut" style="font-size:12px">Tap an expression to edit it, or a result to continue from it.</div><div id="hist"></div></div></div>
 <script type="module">
 import {boot,db,collection,doc,addDoc,setDoc,getDoc,deleteDoc,onSnapshot,query,orderBy,limit,logout,esc} from '../../common.js';
 const $=s=>document.querySelector(s);
@@ -38,9 +69,18 @@ function val(){
   if(!ex)return null;let s=ex;const o=(s.match(/\(/g)||[]).length-(s.match(/\)/g)||[]).length;if(o>0)s+=')'.repeat(o);
   try{const v=evalExpr(s);return isFinite(v)?v:null}catch(e){return null}
 }
+const MQ=matchMedia('(max-width:640px)');
+function fit(){
+  const el=$('#ex');if(!MQ.matches){el.style.fontSize='';return}
+  let fs=88;el.style.fontSize=fs+'px';
+  while(el.scrollWidth>el.clientWidth&&fs>30){fs-=4;el.style.fontSize=fs+'px'}
+  el.scrollLeft=el.scrollWidth;
+}
 function show(){
-  $('#ex').textContent=ex||'0';const v=val();$('#res').textContent=v==null?'':fmtNum(v);
+  $('#ex').textContent=ex||'0';const v=val(),r=v==null?'':fmtNum(v);
+  $('#res').textContent=(MQ.matches&&r===ex)?'':r;
   $('#mem').textContent=mem?'M = '+fmtNum(mem):'';
+  fit();
 }
 const saveMem=()=>setDoc(sref,{memory:mem});
 function add(k){
@@ -52,8 +92,20 @@ function equals(){
   const v=val();if(v==null){$('#res').textContent='Error';return}
   const r=fmtNum(v);addDoc(hcol,{expr:ex,result:r,ts:Date.now()});ex=r;fresh=true;show();
 }
+function negate(){
+  const m=ex.match(/(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+)$/);
+  if(!m){ex=ex?ex+(/[+−×÷^]$/.test(ex)?'(−':''):'−';fresh=false;return}
+  const i=ex.length-m[0].length,p=ex[i-1];
+  if(p==='−'&&(i-1===0||/[+−×÷^(]/.test(ex[i-2])))ex=ex.slice(0,i-1)+ex.slice(i);
+  else if(i===0||p==='(')ex=ex.slice(0,i)+'−'+ex.slice(i);
+  else if(/[+−×÷^]/.test(p))ex=ex.slice(0,i)+'(−'+ex.slice(i);
+  else ex=ex.slice(0,i)+'−'+ex.slice(i);
+  fresh=false;
+}
 function press(k){
-  if(k==='C'){ex='';fresh=false}
+  if(k==='C'||k==='AC'){ex='';fresh=false}
+  else if(k==='±')negate();
+  else if(k==='ADV'){document.body.classList.toggle('adv');return}
   else if(k==='⌫')ex=ex.slice(0,-1);
   else if(k==='=')return equals();
   else if(k==='MC'){mem=0;saveMem()}
@@ -62,14 +114,25 @@ function press(k){
   else add(k);
   show();
 }
-const KEYS=[['MC','m'],['MR','m'],['M+','m'],['M−','m'],['(',''],[')',''],['^',''],['√','o'],['C','f'],['⌫','f'],['%','o'],['÷','o'],['7',''],['8',''],['9',''],['×','o'],['4',''],['5',''],['6',''],['−','o'],['1',''],['2',''],['3',''],['+','o'],['0',''],['.',''],['=','pri eq']];
-$('#keys').innerHTML=KEYS.map(k=>`<button class="${k[1]}" data-k="${k[0]}">${k[0]}</button>`).join('');
+const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><rect x="8" y="5.5" width="8" height="4" fill="currentColor" stroke="none"/><g fill="currentColor" stroke="none"><circle cx="9" cy="13" r="1"/><circle cx="12" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><circle cx="9" cy="17" r="1"/><circle cx="12" cy="17" r="1"/><circle cx="15" cy="17" r="1"/></g></svg>';
+const KD=[['MC','m'],['MR','m'],['M+','m'],['M−','m'],['(',''],[')',''],['^',''],['√','o'],['AC','f'],['⌫','f'],['%','o'],['÷','o'],['7',''],['8',''],['9',''],['×','o'],['4',''],['5',''],['6',''],['−','o'],['1',''],['2',''],['3',''],['+','o'],['0',''],['.',''],['=','pri eq']];
+const KM=[['AC','f'],['±','f'],['%','f'],['÷','o'],['7',''],['8',''],['9',''],['×','o'],['4',''],['5',''],['6',''],['−','o'],['1',''],['2',''],['3',''],['+','o'],['ADV','t'],['0',''],['.',''],['=','pri eq']];
+const AD=[['MC','m'],['MR','m'],['M+','m'],['M−','m'],['(',''],[')',''],['^',''],['√',''],['MS','m'],['⌫','f']];
+function renderKeys(){
+  const mob=MQ.matches,b=k=>`<button class="${k[1]}" data-k="${k[0]}">${k[0]==='ADV'?ICON:k[0]}</button>`;
+  $('#keys').innerHTML=(mob?KM:KD).map(b).join('');
+  $('#adv').innerHTML=mob?AD.map(b).join(''):'';
+  if(!mob)document.body.classList.remove('adv','hist');
+  show();
+}
+if(MQ.addEventListener)MQ.addEventListener('change',renderKeys);else MQ.addListener(renderKeys);
+renderKeys();
 let cur=null;
 const keyOf=e=>{const b=e.target.closest('button[data-k]');return b&&b.dataset.k?b:null};
-$('#keys').addEventListener('pointerdown',e=>{const b=keyOf(e);if(!b)return;e.preventDefault();cur=b;b._d=1;b.classList.add('pr');setTimeout(()=>b.classList.remove('pr'),90);press(b.dataset.k)});
+$('#pad').addEventListener('pointerdown',e=>{const b=keyOf(e);if(!b)return;e.preventDefault();cur=b;b._d=1;b.classList.add('pr');setTimeout(()=>b.classList.remove('pr'),90);press(b.dataset.k)});
 const rel=()=>{if(cur){const c=cur;cur=null;setTimeout(()=>{c._d=0},400)}};
 addEventListener('pointerup',rel);addEventListener('pointercancel',rel);
-$('#keys').addEventListener('click',e=>{const b=keyOf(e);if(!b)return;if(b._d)return;press(b.dataset.k)});
+$('#pad').addEventListener('click',e=>{const b=keyOf(e);if(!b)return;if(b._d)return;press(b.dataset.k)});
 const MAP={'*':'×','/':'÷','-':'−','Enter':'=','=':'=','Backspace':'⌫','Escape':'C','Delete':'C','r':'√','m':'MR'};
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -79,10 +142,11 @@ document.addEventListener('keydown',e=>{
 $('#hist').onclick=e=>{
   const a=e.target.dataset.a,x=hist[e.target.closest('.h')?.dataset.i];if(!a||!x)return;
   if(a==='e')ex=x.expr;else ex=(ex&&/[+−×÷^(]$/.test(ex))?ex+x.result:x.result;
-  fresh=false;show();
+  fresh=false;document.body.classList.remove('hist');show();
 };
 $('#ch').onclick=()=>{if(confirm('Clear all history?'))hist.forEach(x=>deleteDoc(doc(hcol,x.id)))};
-$('#out').onclick=logout;
+$('#out').onclick=logout;$('#out2').onclick=logout;
+$('#hbtn').onclick=()=>document.body.classList.add('hist');$('#hclose').onclick=()=>document.body.classList.remove('hist');
 boot(async u=>{
   hcol=collection(db,'calc_users',u.uid,'history');sref=doc(db,'calc_users',u.uid,'state','main');
   try{const s=await getDoc(sref);if(s.exists())mem=s.data().memory||0}catch(e){}
