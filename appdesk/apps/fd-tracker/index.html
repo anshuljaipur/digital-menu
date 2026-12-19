@@ -419,6 +419,14 @@ tr[data-fd]{cursor:pointer;} .person-card{cursor:pointer;} .plink{color:var(--br
   .modal:not(.small) .modal-header{padding-top:calc(14px + env(safe-area-inset-top,0px));}
   .detail-footer .btn-outline,.detail-footer .btn{flex:1 1 40%;}
 }
+/* keep content clear of the phone status bar even when the web view reports no safe-area inset */
+@media (max-width:860px){
+  .dash-head{padding-top:calc(12px + max(env(safe-area-inset-top,0px), 30px));}
+  .sidebar{padding-top:calc(20px + max(env(safe-area-inset-top,0px), 30px));}
+  .modal:not(.small) .modal-header{padding-top:calc(14px + max(env(safe-area-inset-top,0px), 30px));}
+  #toasts{top:calc(max(env(safe-area-inset-top,0px), 30px) + 8px);}
+  #loginOverlay{padding-top:calc(24px + max(env(safe-area-inset-top,0px), 30px));}
+}
 </style>
 </head>
 <body>
