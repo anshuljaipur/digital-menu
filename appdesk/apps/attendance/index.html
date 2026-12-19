@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Attendance</title>
+<style>
+:root{--bg:#f4f4f6;--paper:#fff;--ink:#23262d;--muted:#8a8f9c;--line:#e6e7ec;--go:#1f8a4c;--go-bg:#dff3e6;--no:#c8372d;--no-bg:#fbe3df;--accent:#1b4a85;--accent-ink:#fff;--ringbg:#e4e4e7;--shadow:0 2px 12px rgba(30,40,80,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#121722;--paper:#1c2331;--ink:#e8eaf2;--muted:#9aa3bb;--line:#2c3550;--go:#4fc882;--go-bg:#173826;--no:#ff7a6e;--no-bg:#43211f;--accent:#3d7bd6;--ringbg:#333c52;--shadow:none}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{max-width:100%;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+.wrap{max-width:960px;margin:0 auto;padding:16px 16px 48px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:1.6rem;margin:0}
+.sub{color:var(--muted);margin:2px 0 0}
+.user{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.user img{width:28px;height:28px;border-radius:50%}
+.kids{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.kid{border:2px solid var(--line);background:var(--paper);color:var(--ink);padding:8px 16px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer}
+.kid[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.add{border-style:dashed;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.grid>*{min-width:0}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--paper);border:0;border-radius:14px;box-shadow:var(--shadow);padding:16px}
+.card h2{font-size:1.05rem;margin:0 0 12px}
+label{display:block;font-weight:700;font-size:.9rem;margin:12px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:max(16px,1rem);min-height:44px}
+textarea{resize:vertical;min-height:72px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.choice button{padding:14px 8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.choice button[data-v="go"][aria-pressed="true"]{background:var(--go-bg);border-color:var(--go);color:var(--go)}
+.choice button[data-v="no"][aria-pressed="true"]{background:var(--no-bg);border-color:var(--no);color:var(--no)}
+.choice button[data-v="leave"][aria-pressed="true"]{background:rgba(245,158,11,.16);border-color:#f59e0b;color:#b45309}
+.choice button[data-v="half"][aria-pressed="true"]{background:rgba(13,148,136,.16);border-color:#0d9488;color:#0d9488}
+.primary{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.primary:disabled{opacity:.6}
+.msg{min-height:1.3em;margin:8px 0 0;font-size:.9rem;color:var(--muted)}
+.msg.err{color:var(--no)}
+/* summary + calendar */
+.sec{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 2px 10px;font-size:1.25rem;font-weight:600}
+.sec .ghost{font-size:.85rem;font-weight:400;min-height:0;padding:6px 12px}
+.ov{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+.ov span{display:block;font-size:.95rem}
+#ovLine{display:block;font-size:1.3rem;font-weight:600}
+#ovNote{display:block;color:var(--muted);font-size:.75rem;margin-top:4px}
+.pct{white-space:nowrap}.pct b{font-size:2.6rem;font-weight:700}.pct small{font-size:1rem;margin-left:2px}
+.cal-card{margin-bottom:14px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.cal-head strong{font-size:1.15rem}
+.cal-head button{width:38px;height:38px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:1.5rem;line-height:1;padding:0;cursor:pointer}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px 0}
+.dow{text-align:center;font-size:.85rem;color:var(--muted);padding:2px 0 8px}
+.day{width:100%;max-width:46px;height:46px;margin:0 auto;border:2px solid transparent;border-radius:50%;background:none;color:var(--ink);font:inherit;font-size:1.05rem;cursor:pointer;padding:0}
+.day.go{background:rgba(76,175,80,.18);border-color:#4caf50}
+.day.no{background:rgba(240,80,92,.14);border-color:#f0505c}
+.day.leave{background:rgba(245,158,11,.16);border-color:#f59e0b}
+.day.half{background:rgba(13,148,136,.16);border-color:#0d9488}
+.day.hol{background:rgba(124,77,255,.14);border-color:#7c4dff}
+.day.today{color:#0bb3e6;font-weight:700}
+.day.sel{outline:3px solid var(--accent);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;font-size:.8rem;color:var(--muted);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:2px solid}
+.rings{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.rc{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:14px;box-shadow:var(--shadow);padding:12px;min-width:0}
+.rc svg{flex:none;width:56px;height:56px}
+.rc b{display:block;font-size:1rem;font-weight:500}
+.rc span{font-size:1rem}
+/* school calendar form */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wd{display:flex;gap:6px;flex-wrap:wrap}
+.wdl{position:relative;display:inline-block;margin:0;font-weight:400}
+.wdl input{position:absolute;opacity:0;width:auto;min-height:0}
+.wdl span{display:inline-block;width:38px;height:38px;line-height:36px;text-align:center;border-radius:50%;border:1px solid var(--line);cursor:pointer}
+.wdl input:checked+span{background:var(--accent);color:#fff;border-color:var(--accent)}
+.wdl input:focus-visible+span{outline:3px solid var(--go);outline-offset:2px}
+/* history */
+.full{grid-column:1/-1}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar button,.bar select,.ghost{width:auto;padding:8px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;font:inherit;cursor:pointer}
+select.ghost{max-width:180px}
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.85rem;color:var(--muted)}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.85rem;font-weight:700}
+.tag.go{background:var(--go-bg);color:var(--go)}
+.tag.no{background:var(--no-bg);color:var(--no)}
+.tag.leave{background:rgba(245,158,11,.18);color:#b45309}
+.tag.half{background:rgba(13,148,136,.18);color:#0d9488}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer;padding:2px 6px}
+.empty-note{color:var(--muted);padding:16px 0;text-align:center}
+.center{max-width:420px;margin:12vh auto 0;text-align:center}
+.center p{color:var(--muted)}
+.invite{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--go-bg);border:1px solid var(--go);border-radius:8px;padding:10px 12px;margin-bottom:12px;text-align:left;color:var(--ink)}
+.invite button{padding:8px 14px;border:0;border-radius:6px;background:var(--go);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.fam-list{margin:8px 0;padding-left:20px;color:var(--muted)}
+.hint{font-size:.85rem;color:var(--muted)}
+.famrow{display:flex;gap:8px}
+.famrow input{flex:1}
+.famrow button{padding:10px 16px;border:0;border-radius:6px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;cursor:pointer}
+.log{text-align:left;white-space:pre-wrap;word-break:break-word;font-size:.75rem;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:10px;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);padding:20px;max-width:360px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+@media(max-width:640px){
+  html{font-size:17px}
+  .wrap{padding:12px 12px 40px}
+  h1{font-size:1.4rem}
+  .top{flex-direction:column;gap:8px}
+  .card{padding:14px}
+  #who{display:none}
+  .kid{padding:10px 18px}
+  .choice button{padding:16px 8px}
+  .day{font-size:1rem}
+  .bar{display:grid;grid-template-columns:1fr 1fr}
+  .bar button,.bar select,.ghost{min-height:44px}
+  .bar select{grid-column:1/-1;width:100%;max-width:none}
+  .famrow{flex-direction:column}
+  table,tbody,tr,td{display:block;width:100%;min-width:0}
+  thead{display:none}
+  tr{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:10px;background:var(--bg)}
+  td{border:0;padding:3px 0;display:flex;gap:8px;justify-content:space-between}
+  td::before{content:attr(data-l);color:var(--muted);font-size:.85rem;flex:0 0 5.5em}
+  td:empty{display:none}
+  td:last-child{justify-content:flex-start;margin-top:4px}
+  td:last-child::before{content:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="loading" class="center"><p>Loading…</p></div>
+
+  <div id="errorBox" class="center" hidden>
+    <h1>Can't connect</h1>
+    <p id="errorText"></p>
+    <pre class="log" id="errorLog" hidden></pre>
+    <p><button class="ghost" id="retry" type="button">Reload</button> <button class="ghost" id="signOut3" type="button">Sign out</button></p>
+  </div>
+
+  <div id="login" class="center" hidden>
+    <h1>School Attendance</h1>
+    <p>Sign in to share your children's attendance with your family on every device.</p>
+    <button class="primary" id="signIn" type="button">Sign in with Google</button>
+    <p class="msg err" id="loginMsg"></p>
+  </div>
+
+  <div id="onboard" class="center" hidden>
+    <h1>Set up your family</h1>
+    <div id="invList2"></div>
+    <p>Create a family group, then invite your partner by Google email. Everyone in the group sees and edits the same records.</p>
+    <label for="famNameIn" style="text-align:left">Family name</label>
+    <input id="famNameIn" type="text" value="Our family">
+    <button class="primary" id="createFam" type="button">Create family</button>
+    <p class="msg err" id="onMsg"></p>
+    <button class="link" id="signOut2" type="button">Sign out</button>
+  </div>
+
+  <div id="app" hidden>
+    <div class="top">
+      <div>
+        <h1>School Attendance</h1>
+        <p class="sub" id="famTitle"></p>
+      </div>
+      <div class="user">
+        <select id="famSel" class="ghost" aria-label="Switch family" hidden></select>
+        <img id="avatar" alt="" hidden>
+        <span id="who"></span>
+        <button class="ghost" id="famBtn" type="button">Family</button>
+        <button class="ghost" id="signOut" type="button">Sign out</button>
+      </div>
+    </div>
+
+    <p class="msg err" id="warn"></p>
+    <div id="invites"></div>
+
+    <section class="card" id="famPanel" hidden style="margin-bottom:16px">
+      <h2>Family members</h2>
+      <p class="hint"><span id="famCount"></span> joined. Invited Google accounts:</p>
+      <ul class="fam-list" id="famEmails"></ul>
+      <label for="invEmail">Invite by Google email</label>
+      <div class="famrow">
+        <input type="email" id="invEmail" placeholder="partner@gmail.com">
+        <button type="button" id="invAdd">Invite</button>
+      </div>
+      <p class="msg" id="invMsg" role="status"></p>
+      <p class="hint">The invitation email has the app link. They sign in with that Google account and tap Join.</p>
+    </section>
+
+    <div class="kids" id="kids" role="group" aria-label="Choose child"></div>
+
+    <div class="grid" id="main">
+      <div>
+        <h2 class="sec">Attendance Summary <button class="ghost" id="schoolBtn" type="button">School calendar</button></h2>
+        <div class="card ov">
+          <div><span>Overall Attendance</span><b id="ovLine">0/0 days</b><small id="ovNote"></small></div>
+          <div class="pct"><b id="ovPct">0.00</b><small>%</small></div>
+        </div>
+
+        <h2 class="sec">Monthly Attendance</h2>
+        <div class="card cal-card">
+          <div class="cal-head">
+            <button type="button" id="prev" aria-label="Previous month">‹</button>
+            <strong id="monthLabel"></strong>
+            <button type="button" id="next" aria-label="Next month">›</button>
+          </div>
+          <div class="cal" id="cal"></div>
+          <div class="legend">
+            <span><i style="border-color:#4caf50;background:rgba(76,175,80,.18)"></i>Present</span>
+            <span><i style="border-color:#f0505c;background:rgba(240,80,92,.14)"></i>Absent</span>
+            <span><i style="border-color:#f59e0b;background:rgba(245,158,11,.16)"></i>Leave</span>
+            <span><i style="border-color:#0d9488;background:rgba(13,148,136,.16)"></i>Half day</span>
+            <span><i style="border-color:#7c4dff;background:rgba(124,77,255,.14)"></i>Holiday</span>
+          </div>
+        </div>
+        <div class="rings" id="rings"></div>
+      </div>
+
+      <div>
+        <section class="card" id="markCard" aria-labelledby="markT">
+          <h2 id="markT">Mark attendance</h2>
+          <label for="date">Date</label>
+          <input type="date" id="date">
+          <label>Attendance</label>
+          <div class="choice" id="choice">
+            <button type="button" data-v="go" aria-pressed="false">Present</button>
+            <button type="button" data-v="no" aria-pressed="false">Absent</button>
+            <button type="button" data-v="leave" aria-pressed="false">Leave</button>
+            <button type="button" data-v="half" aria-pressed="false">Half day</button>
+          </div>
+          <div id="reasonBox" hidden>
+            <label for="reason">Reason</label>
+            <select id="reason">
+              <option value="">Select a reason</option>
+              <option>Sick / fever</option>
+              <option>Doctor or hospital visit</option>
+              <option>Family function</option>
+              <option>Travel / trip</option>
+              <option>School holiday</option>
+              <option>Bad weather</option>
+              <option>Transport problem</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <label for="note">Note (optional)</label>
+          <textarea id="note" placeholder="e.g. Fever since last night"></textarea>
+          <button class="primary" id="save" type="button">Save attendance</button>
+          <p class="msg" id="msg" role="status"></p>
+        </section>
+
+        <section class="card" id="schoolCard" hidden style="margin-top:16px">
+          <h2>School calendar <span class="hint" id="schoolFor"></span></h2>
+          <p class="hint">Optional. Set the school session and holidays to calculate the actual attendance percentage against real school days. Each child has their own calendar.</p>
+          <label>School days</label>
+          <div class="wd" id="wd"></div>
+          <div class="two">
+            <div><label for="sStart">Session starts</label><input type="date" id="sStart"></div>
+            <div><label for="sEnd">Session ends</label><input type="date" id="sEnd"></div>
+          </div>
+          <label for="hName">Add a holiday</label>
+          <input id="hName" type="text" placeholder="Name, e.g. Winter break">
+          <div class="two" style="margin-top:8px">
+            <input type="date" id="hFrom" aria-label="Holiday from">
+            <input type="date" id="hTo" aria-label="Holiday to (optional)">
+          </div>
+          <div class="bar" style="margin-top:10px"><button type="button" id="hAdd">Add holiday</button></div>
+          <ul class="fam-list" id="hList"></ul>
+          <div class="bar">
+            <button type="button" id="fillPresent">Mark unmarked school days as Present</button>
+            <button type="button" id="clearSchool">Remove school calendar</button>
+          </div>
+          <p class="msg" id="schMsg" role="status"></p>
+        </section>
+      </div>
+
+      <section class="card full" aria-labelledby="histT">
+        <h2 id="histT">History</h2>
+        <div class="bar">
+          <select id="filter" aria-label="Filter history">
+            <option value="all">All records</option>
+            <option value="month">This month only</option>
+            <option value="no">Not present only</option>
+          </select>
+          <button type="button" id="csv">Download CSV</button>
+          <button type="button" id="removeKid">Remove this child</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Date</th><th>Status</th><th>Reason</th><th>Note</th><th>Marked by</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty-note" id="none" hidden>No records yet. Mark a day to start.</div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <div id="dlgText"></div>
+    <input id="dlgInput" type="text" hidden>
+    <div class="row">
+      <button class="ghost" value="cancel" type="button" id="dlgCancel">Cancel</button>
+      <button class="ghost" value="ok" id="dlgOk">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module">
+import {initializeApp,getApps,getApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,
+  collection,doc,setDoc,updateDoc,deleteDoc,arrayUnion,query,where,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* Collections (prefixed so they never clash with other AppDesk apps) */
+const FAMS='attendance_families', KIDS='attendance_kids', RECS='attendance_records', LOCAL_KEY='school-attendance-v1';
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso=d=>{const m=d.getMonth()+1,x=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(x<10?'0':'')+x;};
+const parse=k=>{const p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2]);};
+const pretty=k=>parse(k).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const show=id=>{['loading','errorBox','login','onboard','app'].forEach(x=>$(x).hidden=(x!==id));};
+const fail=t=>{$('errorText').textContent=t;show('errorBox');};
+const store=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+const fetchStore=k=>{try{return localStorage.getItem(k)||'';}catch(e){return '';}};
+
+/* ---- Firebase config ----
+   Easiest and most reliable: paste your config object here, e.g.
+   const INLINE_CONFIG = {apiKey:"...",authDomain:"...",projectId:"appdesk-f7c37",storageBucket:"...",messagingSenderId:"...",appId:"..."};
+   If left as null, the app looks for firebase-config.js in the paths below. */
+const INLINE_CONFIG = null;
+const CONFIG_PATHS = ['./firebase-config.js','../../firebase-config.js','../firebase-config.js'];
+
+const looks=o=>!!(o&&typeof o==='object'&&typeof o.apiKey==='string'&&o.projectId);
+function find(o,depth){
+  if(!o||(typeof o!=='object'&&typeof o!=='function'))return null;
+  if(looks(o))return o;
+  if(o.options&&looks(o.options))return o.options;
+  if((depth||0)<2){for(const k of Object.keys(o)){try{const r=find(o[k],(depth||0)+1);if(r)return r;}catch(e){}}}
+  return null;
+}
+function fromGlobals(){
+  for(const n of ['firebaseConfig','firebaseCfg','FIREBASE_CONFIG','firebase_config','config']){
+    try{const v=new Function('return typeof '+n+'!=="undefined"?'+n+':null')();if(looks(v))return v;}catch(e){}
+  }
+  for(const k of Object.keys(window)){try{if(looks(window[k]))return window[k];}catch(e){}}
+  try{if(window.firebase&&window.firebase.apps&&window.firebase.apps[0]&&looks(window.firebase.apps[0].options))return window.firebase.apps[0].options;}catch(e){}
+  return null;
+}
+async function getConfig(log){
+  if(looks(INLINE_CONFIG))return INLINE_CONFIG;
+  for(const p of CONFIG_PATHS){
+    try{
+      const ns=await import(p);const c=find(ns);if(c)return c;
+      log.push(p+': loaded as a module (exports: '+(Object.keys(ns).join(', ')||'none')+') but no Firebase config inside');
+    }catch(e){log.push(p+' as module: '+((e&&e.message)||e));}
+    try{
+      await new Promise((ok,no)=>{const s=document.createElement('script');s.src=p;s.onload=ok;s.onerror=()=>no(new Error('file not found or blocked'));document.head.appendChild(s);});
+      const c=fromGlobals();if(c)return c;
+      log.push(p+' as script: loaded but no config object found');
+    }catch(e){log.push(p+' as script: '+e.message);}
+  }
+  return null;
+}
+const cfgLog=[];
+const cfg=await getConfig(cfgLog);
+if(!cfg){
+  let t='Could not find your Firebase config. Fix: paste your config object into INLINE_CONFIG near the top of this script.';
+  if(location.protocol==='file:')t+=' You are opening the file directly from disk; open it from your GitHub Pages address instead, because browsers block loading modules from local files.';
+  fail(t);
+  $('errorLog').textContent=cfgLog.join('\n');$('errorLog').hidden=!cfgLog.length;
+  throw new Error('no config');
+}
+
+const app=getApps().length?getApp():initializeApp(cfg);
+const auth=getAuth(app);
+let db;
+try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});}
+catch(e){db=getFirestore(app);}
+
+/* ---- Small dialog (works inside AppDesk windows) ---- */
+function ask(text,withInput){
+  return new Promise(res=>{
+    const d=$('dlg'),inp=$('dlgInput');
+    $('dlgText').textContent=text;inp.hidden=!withInput;inp.value='';
+    let done=false;
+    const finish=v=>{if(done)return;done=true;d.close();res(v);};
+    $('dlgOk').onclick=e=>{e.preventDefault();finish(withInput?inp.value.trim():true);};
+    $('dlgCancel').onclick=()=>finish(withInput?'':false);
+    d.oncancel=e=>{e.preventDefault();finish(withInput?'':false);};
+    d.showModal();if(withInput)inp.focus();
+  });
+}
+
+/* ---- State ---- */
+let uid=null,email='',rawEmail='',byName='',status=null,view=new Date(),importAsked=false;
+let fams=[],invites=[],famId=null,wantFam=null,famsReady=false,invReady=false;
+let famUnsubs=[],dataUnsubs=[];
+view.setDate(1);
+const data={kids:[],records:{},active:null};
+const recs=()=>data.records[data.active]||{};
+function say(t,err){const m=$('msg');m.textContent=t;m.className='msg'+(err?' err':'');}
+function setActive(id){data.active=id;store('attendance-active',id||'');}
+
+/* ---- Auth ---- */
+$('signIn').onclick=async()=>{
+  $('loginMsg').textContent='';
+  const p=new GoogleAuthProvider();
+  try{await signInWithPopup(auth,p);}
+  catch(e){
+    if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment'){try{await signInWithRedirect(auth,p);}catch(x){$('loginMsg').textContent=x.message;}}
+    else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')$('loginMsg').textContent=e.message;
+  }
+};
+$('signOut').onclick=$('signOut2').onclick=$('signOut3').onclick=()=>signOut(auth);
+$('retry').onclick=()=>location.reload();
+
+function cleanup(){
+  famUnsubs.forEach(u=>u());famUnsubs=[];stopData();
+  fams=[];invites=[];famId=null;famsReady=false;invReady=false;
+}
+onAuthStateChanged(auth,user=>{
+  cleanup();
+  if(!user){uid=null;show('login');return;}
+  uid=user.uid;email=(user.email||'').toLowerCase();rawEmail=user.email||'';
+  byName=(user.displayName||email||'').split(' ')[0];
+  $('who').textContent=user.displayName||user.email||'';
+  $('avatar').hidden=!user.photoURL;if(user.photoURL)$('avatar').src=user.photoURL;
+  show('loading');
+  famUnsubs.push(onSnapshot(query(collection(db,FAMS),where('members','array-contains',uid)),snap=>{
+    fams=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.created||0)-(b.created||0));
+    famsReady=true;refreshFamily();
+  },onErr('families')));
+  if(rawEmail){
+    famUnsubs.push(onSnapshot(query(collection(db,FAMS),where('emails','array-contains',rawEmail)),snap=>{
+      invites=snap.docs.map(d=>({id:d.id,...d.data()})).filter(f=>!(f.members||[]).includes(uid));
+      invReady=true;refreshFamily();
+    },e=>{
+      console.error('Firestore invitations',e);
+      invites=[];invReady=true;
+      warn('Could not check for invitations ('+(e.code||e.message)+'). The rest of the app still works.');
+      refreshFamily();
+    }));
+  }else invReady=true;
+});
+
+function warn(t){$('warn').textContent=t;$('onMsg').textContent=t;}
+function onErr(label){
+  return e=>{
+    console.error('Firestore',label,e);
+    const denied=e.code==='permission-denied';
+    fail(denied
+      ?'Firestore denied reading "'+label+'". Check that the attendance rules are published in the Firebase project below, then reload.'
+      :'Database error while reading "'+label+'": '+e.message);
+    $('errorLog').textContent='error: '+(e.code||'none')+'\nreading: '+label+'\nproject: '+cfg.projectId+'\nsigned in as: '+(email||'unknown');
+    $('errorLog').hidden=false;
+  };
+}
+
+/* ---- Family ---- */
+function refreshFamily(){
+  if(!famsReady||!invReady)return;
+  if(!fams.length){stopData();famId=null;show('onboard');renderInvites('invList2');return;}
+  const f=fams.find(x=>x.id===wantFam)||fams.find(x=>x.id===fetchStore('attendance-family'))||fams[0];
+  const changed=f.id!==famId;
+  famId=f.id;wantFam=f.id;store('attendance-family',famId);
+  show('app');
+  $('famTitle').textContent=f.name;
+  const sel=$('famSel');sel.hidden=fams.length<2;
+  sel.innerHTML=fams.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===famId?' selected':'')+'>'+esc(x.name)+'</option>').join('');
+  renderInvites('invites');renderFamPanel(f);
+  if(changed)startData();
+}
+$('famSel').onchange=()=>{wantFam=$('famSel').value;refreshFamily();};
+function renderInvites(boxId){
+  const box=$(boxId);box.innerHTML='';
+  invites.forEach(f=>{
+    const d=document.createElement('div');d.className='invite';
+    d.innerHTML='<span>You are invited to join <b>'+esc(f.name)+'</b></span>';
+    const b=document.createElement('button');b.type='button';b.textContent='Join';
+    b.onclick=async()=>{
+      b.disabled=true;wantFam=f.id;
+      try{await updateDoc(doc(db,FAMS,f.id),{members:arrayUnion(uid)});}
+      catch(e){b.disabled=false;wantFam=null;fail('Could not join: '+e.message);}
+    };
+    d.appendChild(b);box.appendChild(d);
+  });
+}
+function renderFamPanel(f){
+  $('famCount').textContent=(f.members||[]).length;
+  const ul=$('famEmails');ul.innerHTML='';
+  (f.emails||[]).forEach(e=>{
+    const li=document.createElement('li');li.append(e+' ');
+    if(e!==email){
+      const b=document.createElement('button');b.className='link';b.type='button';b.textContent='Send invite again';
+      b.onclick=()=>inviteFlow(e,true);li.appendChild(b);
+    }
+    ul.appendChild(li);
+  });
+}
+$('famBtn').onclick=()=>{$('famPanel').hidden=!$('famPanel').hidden;};
+$('createFam').onclick=async()=>{
+  const name=$('famNameIn').value.trim()||'Our family';
+  const ref=doc(collection(db,FAMS));wantFam=ref.id;
+  try{await setDoc(ref,{name,owner:uid,members:[uid],emails:email?[email]:[],created:Date.now()});}
+  catch(e){$('onMsg').textContent='Could not create: '+e.message;}
+};
+
+/* ---- Invitation emails ----
+   To send emails directly (no mail app opening): create a free EmailJS account (emailjs.com), add an email
+   service and a template whose "To email" is {{to_email}} and whose text can use {{family_name}}, {{from_name}}
+   and {{app_link}}, then fill these three values. If left empty, Invite opens your mail app with the message ready. */
+const EMAILJS={publicKey:'',serviceId:'',templateId:''};
+const appLink=()=>location.origin+location.pathname;
+function sendInvite(to){
+  const f=fams.find(x=>x.id===famId)||{name:'our family'},from=byName||'A family member';
+  if(EMAILJS.publicKey&&EMAILJS.serviceId&&EMAILJS.templateId){
+    return fetch('https://api.emailjs.com/api/v1.0/email/send',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({service_id:EMAILJS.serviceId,template_id:EMAILJS.templateId,user_id:EMAILJS.publicKey,
+        template_params:{to_email:to,family_name:f.name,from_name:from,app_link:appLink()}})
+    }).then(async r=>{if(!r.ok)throw new Error(await r.text());return 'sent';});
+  }
+  const subject='Join "'+f.name+'" on School Attendance';
+  const body=from+' invited you to the family "'+f.name+'" on School Attendance.\n\n1. Open: '+appLink()+'\n2. Sign in with this Google account: '+to+'\n3. Tap Join\n';
+  const a=document.createElement('a');
+  a.href='mailto:'+to+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+  return Promise.resolve('opened');
+}
+async function inviteFlow(to,already){
+  const m=$('invMsg');m.className='msg';m.textContent='Sending…';
+  const sent=sendInvite(to);sent.catch(()=>{});          /* started inside the tap so mail apps are allowed to open */
+  if(!already){
+    try{await updateDoc(doc(db,FAMS,famId),{emails:arrayUnion(to)});}
+    catch(e){m.className='msg err';m.textContent='Could not invite: '+e.message;return;}
+  }
+  try{
+    const how=await sent;
+    m.textContent=how==='sent'?'Invitation emailed to '+to+'.':'Your mail app opened with the invitation. Press send there.';
+  }catch(e){
+    m.className='msg err';
+    m.textContent='Invite saved, but the email could not be sent ('+e.message+'). Ask them to open the app and tap Join.';
+  }
+}
+$('invAdd').onclick=()=>{
+  const v=$('invEmail').value.trim().toLowerCase(),m=$('invMsg');
+  if(!/^\S+@\S+\.\S+$/.test(v)){m.className='msg err';m.textContent='Enter a valid email address.';return;}
+  $('invEmail').value='';
+  inviteFlow(v,false);
+};
+
+/* ---- Family data listeners ---- */
+function stopData(){dataUnsubs.forEach(u=>u());dataUnsubs=[];data.kids=[];data.records={};data.active=null;}
+function startData(){
+  stopData();let first=true;
+  dataUnsubs.push(onSnapshot(query(collection(db,KIDS),where('familyId','==',famId)),snap=>{
+    data.kids=snap.docs.map(d=>({id:d.id,name:d.data().name,created:d.data().created||0,school:d.data().school||null})).sort((a,b)=>a.created-b.created);
+    const saved=fetchStore('attendance-active');
+    if(!data.kids.some(k=>k.id===data.active))setActive(data.kids.some(k=>k.id===saved)?saved:(data.kids[0]?data.kids[0].id:null));
+    renderAll();
+    if(first){first=false;loadDay();maybeImport();}
+  },onErr('children')));
+  dataUnsubs.push(onSnapshot(query(collection(db,RECS),where('familyId','==',famId)),snap=>{
+    const r={};
+    snap.docs.forEach(d=>{const x=d.data();(r[x.kidId]=r[x.kidId]||{})[x.date]={s:x.s,r:x.r,n:x.n,by:x.by};});
+    data.records=r;
+    if(data.active){renderCal();renderRows();}
+  },onErr('attendance records')));
+}
+
+/* ---- One-time import of data saved by the older local-only version ---- */
+async function maybeImport(){
+  if(importAsked||data.kids.length)return;
+  let old=null;try{old=JSON.parse(localStorage.getItem(LOCAL_KEY)||'null');}catch(e){}
+  if(!old||!old.kids||!old.kids.length)return;
+  importAsked=true;
+  if(!await ask('Found '+old.kids.length+' child(ren) saved on this device. Import them to the family?'))return;
+  const ops=[];let t=Date.now();
+  old.kids.forEach(k=>{
+    ops.push([doc(db,KIDS,k.id),{familyId:famId,name:k.name,created:t++}]);
+    const R=(old.records&&old.records[k.id])||{};
+    Object.keys(R).forEach(date=>ops.push([doc(db,RECS,k.id+'_'+date),{familyId:famId,kidId:k.id,date,s:R[date].s,r:R[date].r||'',n:R[date].n||'',by:byName,updated:Date.now()}]));
+  });
+  for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>b.set(o[0],o[1]));await b.commit();}
+}
+
+/* ---- Children + mark form ---- */
+function renderKids(){
+  const box=$('kids');box.innerHTML='';
+  data.kids.forEach(k=>{
+    const b=document.createElement('button');b.className='kid';b.type='button';b.textContent=k.name;
+    b.setAttribute('aria-pressed',k.id===data.active);
+    b.onclick=()=>{setActive(k.id);renderAll();loadDay();};
+    box.appendChild(b);
+  });
+  const a=document.createElement('button');a.className='kid add';a.type='button';a.textContent='+ Add child';
+  a.onclick=addKid;box.appendChild(a);
+}
+async function addKid(){
+  const n=await ask("Child's name",true);
+  if(!n)return;
+  const ref=doc(collection(db,KIDS));
+  setActive(ref.id);
+  await setDoc(ref,{familyId:famId,name:n,created:Date.now()});
+  loadDay();
+}
+function setStatus(v){
+  status=v;
+  $('choice').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+  $('reasonBox').hidden=(!v||v==='go');
+}
+function loadDay(){
+  const r=recs()[$('date').value];
+  if(r){setStatus(r.s);$('reason').value=r.r||'';$('note').value=r.n||'';say('Editing saved record for this date.');}
+  else{setStatus(null);$('reason').value='';$('note').value='';say('');}
+  renderCal();
+}
+
+/* ---- School calendar, calendar grid and summary ---- */
+const LABEL={go:'Present',no:'Absent',leave:'Leave',half:'Half day'};
+function eachDay(a,b,fn){for(const d=parse(a);iso(d)<=b;d.setDate(d.getDate()+1))fn(iso(d));}
+const kid=()=>data.kids.find(k=>k.id===data.active)||{};
+const school=()=>{const x=kid().school;return x&&x.start?x:null;};
+const holidayOn=(k,x)=>(x.holidays||[]).find(h=>k>=h.s&&k<=(h.e||h.s))||null;
+function isWork(k,x){
+  if(k<x.start||(x.end&&k>x.end))return false;
+  return (x.work||[1,2,3,4,5]).includes(parse(k).getDay())&&!holidayOn(k,x);
+}
+const lastDay=x=>[iso(new Date()),x.end].filter(Boolean).sort()[0];
+const fmt=n=>Number.isInteger(n)?n:n.toFixed(1);
+
+function ring(p,col){
+  const C=163.4,t=(p%1?p.toFixed(2):p)+'%';
+  return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--ringbg)" stroke-width="7"/>'+
+    (p>0?'<circle cx="32" cy="32" r="26" fill="none" stroke="'+col+'" stroke-opacity=".55" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(C*Math.min(p,100)/100)+' '+C+'" transform="rotate(-90 32 32)"/>':'')+
+    '<text x="32" y="35" text-anchor="middle" font-size="10" fill="'+col+'">'+t+'</text></svg>';
+}
+function renderSummary(){
+  const R=recs(),x=school(),ym=iso(view).slice(0,7);
+  const val=r=>r.s==='go'?1:r.s==='half'?.5:0;
+  const c={go:0,no:0,leave:0,half:0};
+  let att=0,den=0,mden=0;
+  if(x){
+    eachDay(x.start,lastDay(x),k=>{
+      if(!isWork(k,x))return;
+      den++;const r=R[k];if(r)att+=val(r);
+      if(k.slice(0,7)===ym){mden++;if(r)c[r.s]++;}
+    });
+  }else{
+    Object.keys(R).forEach(k=>{const r=R[k];den++;att+=val(r);if(k.slice(0,7)===ym){mden++;c[r.s]++;}});
+  }
+  $('ovLine').textContent=fmt(att)+'/'+den+' days';
+  $('ovPct').textContent=den?(att*100/den).toFixed(2):'0.00';
+  $('ovNote').textContent=x?'Based on school working days till today':'Based on marked days. Add a school calendar for the actual percentage.';
+  $('rings').innerHTML=[['go','Present','#43a047'],['no','Absent','#f0505c'],['leave','Leaves','#f59e0b'],['half','Half Days','#0d9488']].map(i=>{
+    const n=c[i[0]],p=mden?n*100/mden:0;
+    return '<div class="rc">'+ring(p,i[2])+'<div><b>'+i[1]+'</b><span>'+(n?n+' day'+(n>1?'s':''):'-')+'</span></div></div>';
+  }).join('');
+}
+function renderCal(){
+  const cal=$('cal');cal.innerHTML='';
+  $('monthLabel').textContent=view.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>{const e=document.createElement('div');e.className='dow';e.textContent=d;cal.appendChild(e);});
+  const y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();
+  for(let i=0;i<first;i++)cal.appendChild(document.createElement('div'));
+  const R=recs(),x=school(),today=iso(new Date()),sel=$('date').value;
+  for(let d=1;d<=days;d++){
+    const key=iso(new Date(y,m,d)),r=R[key],b=document.createElement('button');
+    b.type='button';b.textContent=d;b.className='day';
+    let label=pretty(key);
+    if(r){b.classList.add(r.s);label+=', '+LABEL[r.s].toLowerCase();b.title=LABEL[r.s]+(r.r?': '+r.r:'');}
+    else{const h=x&&holidayOn(key,x);if(h){b.classList.add('hol');label+=', holiday';b.title=h.n||'Holiday';}}
+    if(key===today)b.classList.add('today');
+    if(key===sel)b.classList.add('sel');
+    b.setAttribute('aria-label',label);
+    b.onclick=()=>{$('date').value=key;loadDay();if(innerWidth<=760)$('markCard').scrollIntoView({behavior:'smooth',block:'start'});};
+    cal.appendChild(b);
+  }
+  renderSummary();
+}
+
+function renderSchool(){
+  const k=kid(),x=k.school||{},work=x.work||[1,2,3,4,5];
+  $('schoolFor').textContent=k.name?'for '+k.name:'';
+  $('wd').innerHTML=['S','M','T','W','T','F','S'].map((l,i)=>'<label class="wdl"><input type="checkbox" value="'+i+'"'+(work.includes(i)?' checked':'')+'><span>'+l+'</span></label>').join('');
+  $('sStart').value=x.start||'';$('sEnd').value=x.end||'';
+  const ul=$('hList');ul.innerHTML='';
+  (x.holidays||[]).forEach((h,i)=>{
+    const li=document.createElement('li');
+    li.append((h.n||'Holiday')+' · '+pretty(h.s)+(h.e&&h.e!==h.s?' to '+pretty(h.e):'')+' ');
+    const b=document.createElement('button');b.className='link';b.type='button';b.textContent='Remove';
+    b.onclick=()=>saveSchool(z=>z.holidays.splice(i,1));
+    li.appendChild(b);ul.appendChild(li);
+  });
+}
+async function saveSchool(mut){
+  const k=kid(),m=$('schMsg');if(!k.id)return;
+  const cur=k.school||{},x={work:(cur.work||[1,2,3,4,5]).slice(),start:cur.start||'',end:cur.end||'',holidays:(cur.holidays||[]).slice()};
+  mut(x);x.holidays.sort((a,b)=>a.s<b.s?-1:1);
+  try{await updateDoc(doc(db,KIDS,k.id),{school:x});m.className='msg';m.textContent=x.start?'':'Set the session start date to turn the school calendar on.';}
+  catch(e){m.className='msg err';m.textContent='Could not save: '+e.message;}
+}
+$('schoolBtn').onclick=()=>{const c=$('schoolCard');c.hidden=!c.hidden;if(!c.hidden)c.scrollIntoView({behavior:'smooth',block:'nearest'});};
+$('wd').onchange=()=>saveSchool(x=>{x.work=[...$('wd').querySelectorAll('input:checked')].map(i=>+i.value);});
+$('sStart').onchange=()=>saveSchool(x=>{x.start=$('sStart').value;});
+$('sEnd').onchange=()=>saveSchool(x=>{x.end=$('sEnd').value;});
+$('hAdd').onclick=()=>{
+  const f=$('hFrom').value,t=$('hTo').value,n=$('hName').value.trim()||'Holiday',m=$('schMsg');
+  if(!f){m.className='msg err';m.textContent='Choose the holiday date.';return;}
+  if(t&&t<f){m.className='msg err';m.textContent='The end date is before the start date.';return;}
+  saveSchool(x=>x.holidays.push({s:f,e:t||f,n})).then(()=>{$('hName').value='';$('hFrom').value='';$('hTo').value='';});
+};
+$('fillPresent').onclick=async()=>{
+  const x=school(),m=$('schMsg');
+  if(!x){m.className='msg err';m.textContent='Set the session start date first.';return;}
+  const R=recs(),days=[];
+  eachDay(x.start,lastDay(x),k=>{if(isWork(k,x)&&!R[k])days.push(k);});
+  if(!days.length){m.className='msg';m.textContent='No unmarked school days.';return;}
+  if(!await ask('Mark '+days.length+' unmarked school day(s) as Present for '+kid().name+'?'))return;
+  try{
+    for(let i=0;i<days.length;i+=400){
+      const b=writeBatch(db);
+      days.slice(i,i+400).forEach(k=>b.set(doc(db,RECS,data.active+'_'+k),{familyId:famId,kidId:data.active,date:k,s:'go',r:'',n:'',by:byName,updated:Date.now()}));
+      await b.commit();
+    }
+    m.className='msg';m.textContent=days.length+' day(s) marked Present.';
+  }catch(e){m.className='msg err';m.textContent='Could not save: '+e.message;}
+};
+$('clearSchool').onclick=async()=>{
+  if(!kid().school||!await ask('Remove the school calendar for '+kid().name+'?'))return;
+  await updateDoc(doc(db,KIDS,data.active),{school:null});
+};
+
+/* ---- History ---- */
+function renderRows(){
+  const R=recs(),f=$('filter').value,ym=iso(view).slice(0,7);
+  const keys=Object.keys(R).sort().reverse().filter(k=>f==='no'?R[k].s!=='go':f==='month'?k.slice(0,7)===ym:true);
+  const tb=$('rows');tb.innerHTML='';
+  $('none').hidden=keys.length>0;
+  keys.forEach(k=>{
+    const r=R[k],tr=document.createElement('tr');
+    tr.innerHTML='<td data-l="Date">'+esc(pretty(k))+'</td><td data-l="Status"><span class="tag '+r.s+'">'+LABEL[r.s]+'</span></td>'+
+      '<td data-l="Reason">'+esc(r.r)+'</td><td data-l="Note">'+esc(r.n)+'</td><td data-l="Marked by">'+esc(r.by)+'</td>'+
+      '<td><button class="link" data-a="e">Edit</button><button class="link" data-a="d">Delete</button></td>';
+    tr.querySelector('[data-a=e]').onclick=()=>{$('date').value=k;loadDay();window.scrollTo({top:0,behavior:'smooth'});};
+    tr.querySelector('[data-a=d]').onclick=async()=>{
+      if(await ask('Delete the record for '+pretty(k)+'?')){await deleteDoc(doc(db,RECS,data.active+'_'+k));setStatus(null);say('');}
+    };
+    tb.appendChild(tr);
+  });
+}
+function renderAll(){
+  $('main').hidden=!data.kids.length;
+  renderKids();
+  if(data.kids.length){renderCal();renderRows();renderSchool();}
+}
+
+/* ---- Actions ---- */
+$('save').onclick=async()=>{
+  const date=$('date').value;
+  if(!data.active){say('Add a child first.',true);return;}
+  if(!date){say('Pick a date.',true);return;}
+  if(!status){say('Choose an attendance option.',true);return;}
+  const reason=$('reason').value;
+  if(status!=='go'&&!reason){say('Select a reason.',true);return;}
+  $('save').disabled=true;
+  try{
+    await setDoc(doc(db,RECS,data.active+'_'+date),{familyId:famId,kidId:data.active,date,s:status,r:status==='go'?'':reason,n:$('note').value.trim(),by:byName,updated:Date.now()});
+    say('Saved for '+pretty(date)+'.');
+  }catch(e){say('Could not save: '+e.message,true);}
+  $('save').disabled=false;
+};
+$('csv').onclick=()=>{
+  const R=recs(),rows=[['Date','Status','Reason','Note','Marked by']];
+  Object.keys(R).sort().forEach(k=>rows.push([k,LABEL[R[k].s],R[k].r,R[k].n,R[k].by]));
+  const text=rows.map(r=>r.map(c=>'"'+String(c||'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
+  a.download='attendance-'+(kid().name||'child')+'.csv';
+  document.body.appendChild(a);a.click();a.remove();
+};
+$('removeKid').onclick=async()=>{
+  const k=kid();
+  if(!k.id||!await ask('Remove '+k.name+' and all their records for the whole family?'))return;
+  const R=recs();
+  await Promise.all(Object.keys(R).map(d=>deleteDoc(doc(db,RECS,k.id+'_'+d))));
+  await deleteDoc(doc(db,KIDS,k.id));
+  loadDay();
+};
+$('choice').onclick=e=>{const b=e.target.closest('button');if(b)setStatus(b.dataset.v);};
+$('date').onchange=()=>{const p=$('date').value.split('-');if(p.length===3)view=new Date(+p[0],+p[1]-1,1);loadDay();renderRows();};
+$('filter').onchange=renderRows;
+$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);renderCal();renderRows();};
+$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);renderCal();renderRows();};
+$('date').value=iso(new Date());
+</script>
+</body>
+</html>
