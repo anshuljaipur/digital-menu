@@ -411,6 +411,14 @@ tr[data-fd]{cursor:pointer;} .person-card{cursor:pointer;} .plink{color:var(--br
   .kv-grid{grid-template-columns:1fr 1fr;}
   .detail-footer .btn-outline,.detail-footer .btn{flex:1;}
 }
+.modal-header{gap:10px;}
+.modal-header h3{min-width:0;overflow-wrap:anywhere;}
+.modal-close{flex:none;width:40px;height:40px;font-size:1.6rem;color:var(--ink);background:var(--paper);border:1px solid var(--paper-line);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;}
+.modal-close:hover{border-color:var(--brass);}
+@media (max-width:860px){
+  .modal:not(.small) .modal-header{padding-top:calc(14px + env(safe-area-inset-top,0px));}
+  .detail-footer .btn-outline,.detail-footer .btn{flex:1 1 40%;}
+}
 </style>
 </head>
 <body>
@@ -738,6 +746,7 @@ tr[data-fd]{cursor:pointer;} .person-card{cursor:pointer;} .plink{color:var(--br
       <button type="button" class="btn-outline" id="pdFilter">Show in ledger</button>
       <button type="button" class="btn-outline" id="pdAddAcct">+ Savings a/c</button>
       <span class="sp"></span>
+      <button type="button" class="btn-outline" id="pdClose2">Close</button>
       <button type="button" class="btn btn-brass" id="pdAddFd">+ Deposit</button>
     </div>
   </div>
@@ -750,6 +759,7 @@ tr[data-fd]{cursor:pointer;} .person-card{cursor:pointer;} .plink{color:var(--br
     <div class="modal-footer detail-footer">
       <button type="button" class="btn-outline" id="fdDetailDelete">Delete</button>
       <span class="sp"></span>
+      <button type="button" class="btn-outline" id="fdDetailClose2">Close</button>
       <button type="button" class="btn-outline" id="fdDetailPayout">+ Add payout</button>
       <button type="button" class="btn btn-brass" id="fdDetailEdit">Edit</button>
     </div>
@@ -2418,6 +2428,7 @@ const firebaseConfig = {
   messagingSenderId: "298414474623",
   appId: "1:298414474623:web:34d848f2c5467c5ddc464a"
 };
+
 const ALLOWED_EMAILS = ["anshul.jaipur@gmail.com","vjgoyaljaipur@gmail.com","gopalgoyal.2010@gmail.com"];
 const CLOUD = typeof firebase !== 'undefined' && !/PASTE|X{6,}/.test(firebaseConfig.apiKey);
 const COLS = ['people','deposits','accounts'];
@@ -2532,6 +2543,7 @@ document.getElementById('content').addEventListener('click',e=>{
 });
 document.getElementById('fdDetailBody').addEventListener('click',e=>{ const po=e.target.closest('[data-person-open]'); if(po){ closeFdDetail(); openPersonDetail(po.getAttribute('data-person-open')); } });
 document.getElementById('fdDetailClose').addEventListener('click',closeFdDetail);
+document.getElementById('fdDetailClose2').addEventListener('click',closeFdDetail);
 document.getElementById('fdDetailModal').addEventListener('click',e=>{ if(e.target.id==='fdDetailModal') closeFdDetail(); });
 document.getElementById('fdDetailEdit').addEventListener('click',()=>{ const id=detailFdId; closeFdDetail(); reopenDetail=id; openFdModal(id); });
 document.getElementById('fdDetailPayout').addEventListener('click',()=>openPayoutModal(detailFdId));
@@ -2558,6 +2570,14 @@ document.getElementById('payoutForm').addEventListener('submit',e=>{
   closePayoutModal(); renderAll(); toast('Payout added ✓','ok');
 });
 document.getElementById('pdClose').addEventListener('click',closePersonDetail);
+document.getElementById('pdClose2').addEventListener('click',closePersonDetail);
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape') return;
+  const cm=document.getElementById('confirmModal');
+  if(cm.style.display==='flex'){ if(cm.onclick) cm.onclick({target:cm}); return; }
+  const order=[['payoutModal',closePayoutModal],['fdDetailModal',closeFdDetail],['personDetailModal',closePersonDetail],['fdModal',closeFdModal],['acctModal',closeAcctModal],['personModal',closePersonModal]];
+  for(const [id,fn] of order){ if(document.getElementById(id).style.display==='flex'){ fn(); return; } }
+});
 document.getElementById('personDetailModal').addEventListener('click',e=>{ if(e.target.id==='personDetailModal') closePersonDetail(); });
 document.getElementById('pdFilter').addEventListener('click',()=>{ const id=detailPersonId; closePersonDetail(); state.activePerson=id; state.view='ledger'; renderAll(); });
 document.getElementById('pdAddFd').addEventListener('click',()=>{ const id=detailPersonId; closePersonDetail(); state.activePerson=id; renderAll(); document.getElementById('btnAddFd').click(); });
