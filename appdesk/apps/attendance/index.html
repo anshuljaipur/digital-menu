@@ -109,6 +109,14 @@ th{font-size:.85rem;color:var(--muted)}
 .famrow input{flex:1}
 .famrow button{padding:10px 16px;border:0;border-radius:6px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;cursor:pointer}
 .log{text-align:left;white-space:pre-wrap;word-break:break-word;font-size:.75rem;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:10px;color:var(--muted)}
+.mon{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:var(--paper)}
+.mon>summary{cursor:pointer;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;list-style:none;min-height:44px}
+.mon>summary::-webkit-details-marker{display:none}
+.mon>summary::before{content:'▸';color:var(--muted);transition:transform .15s}
+.mon[open]>summary::before{transform:rotate(90deg)}
+.mon>summary b{flex:1}
+.mon>summary span{color:var(--muted);font-size:.85rem}
+.mon .table-scroll{padding:0 10px 8px}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);padding:20px;max-width:360px;width:calc(100% - 32px)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
@@ -297,12 +305,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
           <button type="button" id="csv">Download CSV</button>
           <button type="button" id="removeKid">Remove this child</button>
         </div>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th>Date</th><th>Status</th><th>Reason</th><th>Note</th><th>Marked by</th><th></th></tr></thead>
-            <tbody id="rows"></tbody>
-          </table>
-        </div>
+        <div id="logs"></div>
         <div class="empty-note" id="none" hidden>No records yet. Mark a day to start.</div>
       </section>
     </div>
@@ -750,21 +753,39 @@ $('clearSchool').onclick=async()=>{
 };
 
 /* ---- History ---- */
+const openMon={};
 function renderRows(){
-  const R=recs(),f=$('filter').value,ym=iso(view).slice(0,7);
-  const keys=Object.keys(R).sort().reverse().filter(k=>f==='no'?(R[k].s!=='go'&&R[k].s!=='hol'):f==='month'?k.slice(0,7)===ym:true);
-  const tb=$('rows');tb.innerHTML='';
+  const R=recs(),f=$('filter').value,cur=iso(view).slice(0,7);
+  const keys=Object.keys(R).sort().reverse().filter(k=>f==='no'?(R[k].s!=='go'&&R[k].s!=='hol'):f==='month'?k.slice(0,7)===cur:true);
+  const box=$('logs');box.innerHTML='';
   $('none').hidden=keys.length>0;
-  keys.forEach(k=>{
-    const r=R[k],tr=document.createElement('tr');
-    tr.innerHTML='<td data-l="Date">'+esc(pretty(k))+'</td><td data-l="Status"><span class="tag '+r.s+'">'+LABEL[r.s]+'</span></td>'+
-      '<td data-l="Reason">'+esc(r.r)+'</td><td data-l="Note">'+esc(r.n)+'</td><td data-l="Marked by">'+esc(r.by)+'</td>'+
-      '<td><button class="link" data-a="e">Edit</button><button class="link" data-a="d">Delete</button></td>';
-    tr.querySelector('[data-a=e]').onclick=()=>{$('date').value=k;loadDay();window.scrollTo({top:0,behavior:'smooth'});};
-    tr.querySelector('[data-a=d]').onclick=async()=>{
-      if(await ask('Delete the record for '+pretty(k)+'?')){await deleteDoc(doc(db,RECS,data.active+'_'+k));setStatus(null);say('');}
-    };
-    tb.appendChild(tr);
+  const groups={};
+  keys.forEach(k=>(groups[k.slice(0,7)]=groups[k.slice(0,7)]||[]).push(k));
+  Object.keys(groups).sort().reverse().forEach(ym=>{
+    const ks=groups[ym],cnt={};
+    ks.forEach(k=>{cnt[R[k].s]=(cnt[R[k].s]||0)+1;});
+    const det=document.createElement('details');det.className='mon';
+    det.open=(ym in openMon)?openMon[ym]:ym===cur;
+    const sum=document.createElement('summary');
+    const parts=[['go','present'],['no','absent'],['leave','leave'],['half','half day'],['hol','holiday']].filter(x=>cnt[x[0]]).map(x=>cnt[x[0]]+' '+x[1]);
+    sum.innerHTML='<b>'+esc(parse(ym+'-01').toLocaleDateString(undefined,{month:'long',year:'numeric'}))+'</b><span>'+esc(parts.join(' · '))+'</span>';
+    sum.onclick=()=>{openMon[ym]=!det.open;};          /* remembered across live updates */
+    det.appendChild(sum);
+    const wrap=document.createElement('div');wrap.className='table-scroll';
+    wrap.innerHTML='<table><thead><tr><th>Date</th><th>Status</th><th>Reason</th><th>Note</th><th>Marked by</th><th></th></tr></thead><tbody></tbody></table>';
+    const tb=wrap.querySelector('tbody');
+    ks.forEach(k=>{
+      const r=R[k],tr=document.createElement('tr');
+      tr.innerHTML='<td data-l="Date">'+esc(pretty(k))+'</td><td data-l="Status"><span class="tag '+r.s+'">'+LABEL[r.s]+'</span></td>'+
+        '<td data-l="Reason">'+esc(r.r)+'</td><td data-l="Note">'+esc(r.n)+'</td><td data-l="Marked by">'+esc(r.by)+'</td>'+
+        '<td><button class="link" data-a="e">Edit</button><button class="link" data-a="d">Delete</button></td>';
+      tr.querySelector('[data-a=e]').onclick=()=>{$('date').value=k;view=parse(ym+'-01');loadDay();window.scrollTo({top:0,behavior:'smooth'});};
+      tr.querySelector('[data-a=d]').onclick=async()=>{
+        if(await ask('Delete the record for '+pretty(k)+'?')){await deleteDoc(doc(db,RECS,data.active+'_'+k));setStatus(null);say('');}
+      };
+      tb.appendChild(tr);
+    });
+    det.appendChild(wrap);box.appendChild(det);
   });
 }
 function renderAll(){
