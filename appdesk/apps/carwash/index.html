@@ -72,6 +72,8 @@ nav{background:repeating-linear-gradient(45deg,#ffffff14 0 3px,transparent 3px 6
 nav button,nav button.on{color:#fff}
 nav button.on{background:#ffffff33;border-radius:18px}
 #splash{background:radial-gradient(circle at 20% 80%,#fff3 0 60px,transparent 62px),radial-gradient(circle at 80% 20%,#fff2 0 90px,transparent 92px),linear-gradient(160deg,#1597bb,#0a5268)}
+.carbox{border:1px dashed var(--line);border-radius:12px;padding:8px;margin:0 0 10px}
+.carbox input{width:100%;margin:4px 0}
 </style>
 </head>
 <body>
@@ -82,7 +84,7 @@ nav button.on{background:#ffffff33;border-radius:18px}
 <path d="M112 93l24-22h30v22zM176 71h24q9 0 16 7l14 15h-54z" fill="#7cc7dc"/>
 <g fill="#10262e" stroke="#fff" stroke-width="5"><circle cx="85" cy="140" r="20"/><circle cx="235" cy="140" r="20"/></g></g>
 <circle class="bub" cx="70" cy="120" r="9" style="animation-delay:0.8s"/><circle class="bub" cx="105" cy="85" r="6" style="animation-delay:1.1s"/><circle class="bub" cx="160" cy="75" r="11" style="animation-delay:0.9s"/><circle class="bub" cx="205" cy="90" r="7" style="animation-delay:1.3s"/><circle class="bub" cx="250" cy="125" r="10" style="animation-delay:1s"/><circle class="bub" cx="135" cy="130" r="5" style="animation-delay:1.5s"/><path class="shine" d="M275 60l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/></svg>
-<h1>Car Cleaning Register</h1><p>Version 1.4</p></div>
+<h1>Car Cleaning Register</h1><p>Version 1.5</p></div>
 <script>setTimeout(()=>{const s=document.getElementById('splash');if(s){s.classList.add('bye');setTimeout(()=>s.remove(),500)}},3000)</script>
 <main id="app">Loading…</main>
 
@@ -103,15 +105,20 @@ const bal=c=>(c.tx||[]).reduce((s,t)=>s+(t.type==='charge'?t.amt:-t.amt),0);
 const balHTML=c=>{const b=bal(c);return b>0?`<span class="due">${money(b)} due</span>`:`<span class="adv">${b<0?money(b)+' advance':'Paid up'}</span>`};
 let uid,clients=[],tab='today',day=today(),month=today().slice(0,7),sel=null,unsub,q='';
 
-function calendar(c){
-  const [y,m]=month.split('-').map(Number),att=c.att||{};
+const MODELS={'Maruti Suzuki':'Alto,WagonR,Swift,Dzire,Baleno,Brezza,Ertiga,Celerio,Fronx,Grand Vitara','Hyundai':'i10,i20,Aura,Exter,Venue,Creta,Verna','Tata':'Tiago,Tigor,Altroz,Punch,Nexon,Harrier,Safari','Mahindra':'Bolero,Thar,Scorpio,XUV 3XO,XUV700','Toyota':'Glanza,Innova,Fortuner,Hyryder','Honda':'Amaze,City,Elevate','Kia':'Sonet,Seltos,Carens','Renault':'Kwid,Triber,Kiger','MG':'Hector,Astor,Windsor','Skoda':'Slavia,Kushaq,Kylaq','Volkswagen':'Virtus,Taigun'};
+const cars=c=>[{no:c.car,make:c.make,model:c.model,att:c.att||{}},...(c.extra||[]).map(x=>({...x,att:x.att||{}}))];
+const label=v=>esc([v.make,v.model].filter(Boolean).join(' '));
+const plates=c=>cars(c).map(v=>`<span class="plate">${esc(v.no)}</span> <span class="mute">${label(v)}</span>`).join('<br>');
+const calendar=c=>cars(c).map(calOne).join('');
+function calOne(c){
+  const [y,m]=month.split('-').map(Number),att=c.att;
   let h='<span></span>'.repeat(new Date(y,m-1,1).getDay()),ok=0,no=0;
   for(let d=1;d<=new Date(y,m,0).getDate();d++){
     const v=att[month+'-'+String(d).padStart(2,'0')];
     if(v===1)ok++;if(v===0)no++;
     h+=`<span class="${v===1?'ok':v===0?'no':''}">${d}</span>`;
   }
-  return `<div class="card"><div class="row between"><input type="month" value="${month}" onchange="month=this.value||month;render()"></div>
+  return `<div class="card"><p><span class="plate">${esc(c.no)}</span> ${label(c)}</p><div class="row between"><input type="month" value="${month}" onchange="month=this.value||month;render()"></div>
   <p>Cleaned <b>${ok}</b> days, missed <b>${no}</b></p><div class="cal">${[...'SMTWTFS'].map(x=>`<b>${x}</b>`).join('')}${h}</div></div>`;
 }
 function ledger(c,edit){
@@ -123,7 +130,7 @@ function ledger(c,edit){
     ${edit?`<td><button onclick="delTx('${t.id}')" aria-label="Delete entry">✕</button></td>`:''}</tr>`}).reverse().join('');
   return `<div class="card"><h2>Ledger</h2><table>${rows||'<tr><td>No entries yet</td></tr>'}</table></div>`;
 }
-const top_=c=>`<div class="card"><h2>${esc(c.name)}</h2><span class="plate">${esc(c.car)}</span><p class="big">${balHTML(c)}</p><span class="mute">Monthly fee ${money(c.rate||0)}</span></div>`;
+const top_=c=>`<div class="card"><h2>${esc(c.name)}</h2>${plates(c)}<p class="big">${balHTML(c)}</p><span class="mute">Monthly fee ${money(c.rate||0)}</span></div>`;
 
 /* ---------- owner screens ---------- */
 function render(){
@@ -140,59 +147,36 @@ function render(){
   }
   if(tab==='cal'){app.innerHTML=head+allCal();return}
   if(tab==='today'){
-    const done=clients.filter(c=>c.att?.[day]===1).length;
-    app.innerHTML=head+`<div class="row card"><input type="date" value="${day}" onchange="day=this.value||day;render()"><b>${done} of ${clients.length} cleaned</b></div>`+
-    (clients.map(c=>`<div class="card row between"><div class="link" onclick="openC('${c.id}')" role="button" tabindex="0"><b>${esc(c.name)}</b><br><span class="plate">${esc(c.car)}</span></div><div class="row">
-    <button class="${c.att?.[day]===1?'on ok':''}" onclick="mark('${c.id}',1)">🧽 Cleaned</button><button class="${c.att?.[day]===0?'on no':''}" onclick="mark('${c.id}',0)">Missed</button></div></div>`).join('')||'<p class="card">Add your first client in the Clients tab.</p>');
+    const all=clients.flatMap(c=>cars(c).map((v,i)=>({c,v,i})));
+    app.innerHTML=head+`<div class="row card"><input type="date" value="${day}" onchange="day=this.value||day;render()"><b>${all.filter(x=>x.v.att[day]===1).length} of ${all.length} cars cleaned</b></div>`+
+    (all.map(({c,v,i})=>`<div class="card row between"><div class="link" onclick="openC('${c.id}')" role="button" tabindex="0"><b>${esc(c.name)}</b><br><span class="plate">${esc(v.no)}</span> <span class="mute">${label(v)}</span></div><div class="row">
+    <button class="${v.att[day]===1?'on ok':''}" onclick="mark('${c.id}',${i},1)">🧽 Cleaned</button><button class="${v.att[day]===0?'on no':''}" onclick="mark('${c.id}',${i},0)">Missed</button></div></div>`).join('')||'<p class="card">Add your first client in the Clients tab.</p>');
   }else{
     const due=clients.reduce((s,c)=>s+Math.max(0,bal(c)),0);
     app.innerHTML=head+`<div class="row between card"><b>Total due ${money(due)}</b><input type="search" placeholder="Search name or car number" style="flex-basis:100%" value="${esc(q)}" oninput="q=this.value;find()"></div><button class="pri fab" onclick="editClient()">🧴 Add client</button>`+
-    clients.map(c=>`<div class="card row between item" onclick="sel='${c.id}';render()" tabindex="0" onkeydown="if(event.key==='Enter')this.click()"><div><b>${esc(c.name)}</b><br><span class="plate">${esc(c.car)}</span></div>${balHTML(c)}</div>`).join('');
+    clients.map(c=>`<div class="card row between item" onclick="sel='${c.id}';render()" tabindex="0" onkeydown="if(event.key==='Enter')this.click()"><div><b>${esc(c.name)}</b><br>${plates(c)}</div>${balHTML(c)}</div>`).join('');
     find();
   }
+}
+const opts=a=>a.map(x=>`<option value="${x}">`).join('');
+let carN=0;
+function carBox(v={},i=''){
+  const n=++carN;
+  return `<fieldset class="carbox" data-i="${i}"><legend>${i===0?'Car':'Another car'}</legend>
+  <input class="no" placeholder="Car number" value="${esc(v.no)}" ${i===0?'required':''}>
+  <input class="make" list="makes" placeholder="Make (choose or type)" value="${esc(v.make)}" oninput="$('m${n}').innerHTML=opts((MODELS[this.value]||'').split(',').filter(Boolean))">
+  <input class="model" list="m${n}" placeholder="Model (choose or type)" value="${esc(v.model)}"><datalist id="m${n}">${opts((MODELS[v.make]||'').split(',').filter(Boolean))}</datalist></fieldset>`;
 }
 function editClient(id){
   const c=clients.find(x=>x.id===id)||{};
   app.innerHTML=`<h2>${id?'Edit':'Add'} client</h2><form class="card" onsubmit="saveForm(event,'${id||''}')">
   <button type="button" onclick="pick()" style="width:100%;margin-bottom:10px">📇 Choose from contacts</button>
-  ${[['name','Client name',c.name],['car','Car number',c.car],['phone','WhatsApp number',c.phone],['rate','Monthly fee ₹',c.rate]].map(([k,l,v])=>
-  `<label>${l}<br><input id="f_${k}" style="width:100%;margin-bottom:8px" value="${esc(v)}" ${k==='rate'?'type="number" min="0"':''} ${k==='name'||k==='car'?'required':''}></label>`).join('')}
+  ${[['name','Client name',c.name],['phone','WhatsApp number',c.phone],['rate','Monthly fee ₹ (all cars)',c.rate]].map(([k,l,v])=>
+  `<label>${l}<input id="f_${k}" style="width:100%;margin-bottom:8px" value="${esc(v)}" ${k==='rate'?'type="number" min="0"':''} ${k==='name'?'required':''}></label>`).join('')}
+  <datalist id="makes">${opts(Object.keys(MODELS))}</datalist>
+  <div id="carlist">${cars(c).map(carBox).join('')}</div>
+  <button type="button" style="width:100%;margin-bottom:10px" onclick="$('carlist').insertAdjacentHTML('beforeend',carBox())">＋ Add another car</button>
   <div class="row"><button class="pri">Save client</button><button type="button" onclick="render()">Cancel</button></div></form>`;
-}
-const openC=id=>{sel=id;render();scrollTo(0,0)};
-function find(){
-  const k=q.toLowerCase().replace(/\s/g,'');
-  document.querySelectorAll('.item').forEach(e=>e.style.display=e.textContent.toLowerCase().replace(/\s/g,'').includes(k)?'':'none');
-}
-function allCal(){
-  const [y,m]=month.split('-').map(Number);
-  let h='<span></span>'.repeat(new Date(y,m-1,1).getDay());
-  for(let d=1;d<=new Date(y,m,0).getDate();d++){
-    const k=month+'-'+String(d).padStart(2,'0'),n=clients.filter(c=>c.att?.[k]===1).length,x=clients.filter(c=>c.att?.[k]===0).length;
-    h+=`<button class="d ${k===day?'on':''}" onclick="day='${k}';render()">${d}<small>${n?'<i class="adv">✓'+n+'</i>':''}${x?' <i class="due">✕'+x+'</i>':''}</small></button>`;
-  }
-  const list=(v,title)=>{const l=clients.filter(c=>c.att?.[day]===v);return `<h2>${title} (${l.length})</h2>`+l.map(c=>`<div class="card row between link" onclick="openC('${c.id}')" role="button" tabindex="0"><b>${esc(c.name)}</b><span class="plate">${esc(c.car)}</span></div>`).join('')};
-  return `<div class="card"><input type="month" value="${month}" style="width:100%" onchange="month=this.value||month;day=month+'-01';render()"><div class="cal">${[...'SMTWTFS'].map(x=>`<b>${x}</b>`).join('')}${h}</div></div>
-  <div class="card"><b>${day.split('-').reverse().join('/')}</b><br><br><button class="pri" onclick="tab='today';render()">Mark attendance for this day</button></div>`+list(1,'Cleaned')+list(0,'Missed');
-}
-function wa(c,text){
-  let p=(c.phone||'').replace(/\D/g,'').replace(/^0+/,'');if(p.length===10)p='91'+p;
-  window.open('https://wa.me/'+p+'?text='+encodeURIComponent(text),'_blank');
-}
-function statement(){
-  const c=cur(),b=bal(c),days=v=>Object.entries(c.att||{}).filter(([k,x])=>k.startsWith(month)&&x===v).map(([k])=>+k.slice(8)).sort((a,b)=>a-b);
-  const tx=[...c.tx].sort((a,b)=>a.d.localeCompare(b.d)).slice(-30).map(t=>`${t.d.split('-').reverse().join('/')}  ${t.type==='pay'?'Paid':'Charge'} ${money(t.amt)}${t.note?' ('+t.note+')':''}`);
-  wa(c,[`*Car cleaning statement*`,`${c.name} | ${c.car}`,``,`*${month}*`,`Cleaned (${days(1).length}): ${days(1).join(', ')||'-'}`,`Missed (${days(0).length}): ${days(0).join(', ')||'-'}`,``,`*Ledger*`,...tx,``,`*${b>0?'Due: '+money(b):b<0?'Advance: '+money(b):'Paid up'}*`].join('\n'));
-}
-async function pick(){
-  if(!navigator.contacts?.select)return alert('This browser cannot open your contacts. It works in Chrome on Android.');
-  if(window.top!==window)return alert('Open this app in a separate tab to choose from contacts.');
-  try{
-    const [p]=await navigator.contacts.select(['name','tel']);
-    if(!p)return;
-    if(p.name?.[0])$('f_name').value=p.name[0];
-    if(p.tel?.[0])$('f_phone').value=p.tel[0];
-  }catch(e){alert('Could not open contacts: '+e.message)}
 }
 const col=()=>db.collection('cw_owners').doc(uid).collection('clients');
 const shares=()=>db.collection('cw_shares');
@@ -206,13 +190,21 @@ function save(c){
 const cur=()=>structuredClone(clients.find(x=>x.id===sel));
 function saveForm(e,id){
   e.preventDefault();
-  const old=clients.find(x=>x.id===id)||{id:col().doc().id,att:{},tx:[]};
-  save({...old,name:$('f_name').value.trim(),car:$('f_car').value.trim().toUpperCase(),phone:$('f_phone').value.trim(),rate:+$('f_rate').value||0});
+  const old=clients.find(x=>x.id===id)||{id:col().doc().id,att:{},tx:[]},before=cars(old);
+  const list=[...document.querySelectorAll('.carbox')].map(box=>{
+    const get=k=>box.querySelector('.'+k).value.trim(),i=box.dataset.i;
+    return {no:get('no').toUpperCase(),make:get('make'),model:get('model'),att:i===''?{}:before[+i].att,i};
+  });
+  if(list.some(v=>v.i!==''&&!v.no&&Object.keys(v.att).length)&&!confirm('Remove the car with a blank number and its attendance?'))return;
+  const [a,...rest]=list;
+  save({...old,name:$('f_name').value.trim(),phone:$('f_phone').value.trim(),rate:+$('f_rate').value||0,
+    car:a.no,make:a.make,model:a.model,att:a.att,extra:rest.filter(v=>v.no).map(({i,...v})=>v)});
   render();
 }
-function mark(id,v){
-  const c=structuredClone(clients.find(x=>x.id===id));c.att=c.att||{};
-  if(c.att[day]===v)delete c.att[day];else c.att[day]=v;
+function mark(id,i,v){
+  const c=structuredClone(clients.find(x=>x.id===id));
+  const t=i?c.extra[i-1]:c;t.att=t.att||{};
+  if(t.att[day]===v)delete t.att[day];else t.att[day]=v;
   save(c);
 }
 function addTx(e){
