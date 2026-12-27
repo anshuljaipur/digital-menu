@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a5268">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Car Cleaning Register</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -41,6 +44,19 @@ table{width:100%;border-collapse:collapse}td{padding:7px 3px;border-top:1px soli
 @keyframes fall{from{transform:translateY(0)}to{transform:translateY(60px);opacity:0}}
 @keyframes pop{30%{opacity:.9}100%{opacity:0;transform:translateY(-35px)}}
 @media(prefers-reduced-motion:reduce){#splash *{animation:none!important}}
+body{-webkit-tap-highlight-color:transparent}
+main{padding:0 12px calc(150px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;margin:0 -12px 8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#0a5268;color:#fff;flex-wrap:nowrap}
+header h1{flex:1}header button{background:transparent;color:#fff;border-color:#fff6}
+button,input,select{min-height:46px;border-radius:12px;touch-action:manipulation}
+.card{border-radius:16px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:transparent;color:var(--mute);font-size:.85rem}
+nav button span{display:block;font-size:1.3rem}
+nav button.on{background:transparent;color:var(--blue)}
+.fab{position:fixed;right:max(16px,calc(50% - 304px));bottom:calc(86px + env(safe-area-inset-bottom));z-index:6;border-radius:30px;padding:12px 20px;box-shadow:0 4px 14px #0005}
+form label{display:block}
+@media(max-width:420px){.card.between .row{width:100%}.card.between .row button{flex:1}}
 </style>
 </head>
 <body>
@@ -51,7 +67,7 @@ table{width:100%;border-collapse:collapse}td{padding:7px 3px;border-top:1px soli
 <path d="M112 93l24-22h30v22zM176 71h24q9 0 16 7l14 15h-54z" fill="#7cc7dc"/>
 <g fill="#10262e" stroke="#fff" stroke-width="5"><circle cx="85" cy="140" r="20"/><circle cx="235" cy="140" r="20"/></g></g>
 <circle class="bub" cx="70" cy="120" r="9" style="animation-delay:0.8s"/><circle class="bub" cx="105" cy="85" r="6" style="animation-delay:1.1s"/><circle class="bub" cx="160" cy="75" r="11" style="animation-delay:0.9s"/><circle class="bub" cx="205" cy="90" r="7" style="animation-delay:1.3s"/><circle class="bub" cx="250" cy="125" r="10" style="animation-delay:1s"/><circle class="bub" cx="135" cy="130" r="5" style="animation-delay:1.5s"/><path class="shine" d="M275 60l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/></svg>
-<h1>Car Cleaning Register</h1><p>Version 1.1</p></div>
+<h1>Car Cleaning Register</h1><p>Version 1.2</p></div>
 <script>setTimeout(()=>{const s=document.getElementById('splash');if(s){s.classList.add('bye');setTimeout(()=>s.remove(),500)}},3000)</script>
 <main id="app">Loading…</main>
 
@@ -96,12 +112,12 @@ const top_=c=>`<div class="card"><h2>${esc(c.name)}</h2><span class="plate">${es
 
 /* ---------- owner screens ---------- */
 function render(){
-  const head=`<header><h1>Car Cleaning Register</h1><button onclick="firebase.auth().signOut()">Sign out</button></header>
-  <div class="row">${['today','clients'].map(t=>`<button class="${tab===t?'on':''}" onclick="tab='${t}';sel=null;render()">${t==='today'?'Attendance':'Clients'}</button>`).join('')}</div>`;
+  const head=`<header>${sel?`<button onclick="sel=null;render()" aria-label="Back">‹ Back</button>`:''}<h1>${sel?'Client':tab==='today'?'Attendance':'Clients'}</h1><button onclick="firebase.auth().signOut()">Sign out</button></header>
+  <nav>${[['today','✅','Attendance'],['clients','👥','Clients']].map(([t,i,l])=>`<button class="${tab===t?'on':''}" onclick="tab='${t}';sel=null;render()"><span>${i}</span>${l}</button>`).join('')}</nav>`;
   const c=clients.find(x=>x.id===sel);
   if(c){
     app.innerHTML=head+top_(c)+`<div class="row"><button class="pri" onclick="share()">${c.token?'Send ledger link':'Create ledger link'}</button>
-    ${c.token?'<button onclick="unshare()">Turn off link</button>':''}<button onclick="form('${c.id}')">Edit</button><button onclick="delClient()">Delete</button></div>
+    ${c.token?'<button onclick="unshare()">Turn off link</button>':''}<button onclick="editClient('${c.id}')">Edit</button><button onclick="delClient()">Delete</button></div>
     <form class="card" onsubmit="addTx(event)"><div class="row"><select id="tt"><option value="pay">Payment received</option><option value="charge">Extra charge</option></select>
     <input id="ta" type="number" min="1" step="any" placeholder="Amount ₹" required></div><div class="row" style="margin-top:8px"><input id="td" type="date" value="${today()}" required><input id="tn" placeholder="Note"><button class="pri">Add</button></div></form>
     <button onclick="fee()">Add monthly fee for ${month}</button>`+calendar(c)+ledger(c,true);
@@ -114,11 +130,11 @@ function render(){
     <button class="${c.att?.[day]===1?'on ok':''}" onclick="mark('${c.id}',1)">Cleaned</button><button class="${c.att?.[day]===0?'on no':''}" onclick="mark('${c.id}',0)">Missed</button></div></div>`).join('')||'<p class="card">Add your first client in the Clients tab.</p>');
   }else{
     const due=clients.reduce((s,c)=>s+Math.max(0,bal(c)),0);
-    app.innerHTML=head+`<div class="row between card"><b>Total due ${money(due)}</b><button class="pri" onclick="form()">Add client</button></div>`+
+    app.innerHTML=head+`<div class="row between card"><b>Total due ${money(due)}</b></div><button class="pri fab" onclick="editClient()">＋ Add client</button>`+
     clients.map(c=>`<div class="card row between" onclick="sel='${c.id}';render()" tabindex="0" onkeydown="if(event.key==='Enter')this.click()"><div><b>${esc(c.name)}</b><br><span class="plate">${esc(c.car)}</span></div>${balHTML(c)}</div>`).join('');
   }
 }
-function form(id){
+function editClient(id){
   const c=clients.find(x=>x.id===id)||{};
   app.innerHTML=`<h2>${id?'Edit':'Add'} client</h2><form class="card" onsubmit="saveForm(event,'${id||''}')">
   ${[['name','Client name',c.name],['car','Car number',c.car],['phone','WhatsApp number',c.phone],['rate','Monthly fee ₹',c.rate]].map(([k,l,v])=>
