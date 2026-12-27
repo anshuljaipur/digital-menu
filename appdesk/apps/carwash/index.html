@@ -84,7 +84,7 @@ nav button.on{background:#ffffff33;border-radius:18px}
 <path d="M112 93l24-22h30v22zM176 71h24q9 0 16 7l14 15h-54z" fill="#7cc7dc"/>
 <g fill="#10262e" stroke="#fff" stroke-width="5"><circle cx="85" cy="140" r="20"/><circle cx="235" cy="140" r="20"/></g></g>
 <circle class="bub" cx="70" cy="120" r="9" style="animation-delay:0.8s"/><circle class="bub" cx="105" cy="85" r="6" style="animation-delay:1.1s"/><circle class="bub" cx="160" cy="75" r="11" style="animation-delay:0.9s"/><circle class="bub" cx="205" cy="90" r="7" style="animation-delay:1.3s"/><circle class="bub" cx="250" cy="125" r="10" style="animation-delay:1s"/><circle class="bub" cx="135" cy="130" r="5" style="animation-delay:1.5s"/><path class="shine" d="M275 60l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/></svg>
-<h1>Car Cleaning Register</h1><p>Version 1.5</p></div>
+<h1>Car Cleaning Register</h1><p>Version 1.6</p></div>
 <script>setTimeout(()=>{const s=document.getElementById('splash');if(s){s.classList.add('bye');setTimeout(()=>s.remove(),500)}},3000)</script>
 <main id="app">Loading…</main>
 
@@ -171,12 +171,59 @@ function editClient(id){
   const c=clients.find(x=>x.id===id)||{};
   app.innerHTML=`<h2>${id?'Edit':'Add'} client</h2><form class="card" onsubmit="saveForm(event,'${id||''}')">
   <button type="button" onclick="pick()" style="width:100%;margin-bottom:10px">📇 Choose from contacts</button>
+  <label class="mute" style="margin-bottom:10px">Import contact file (.vcf)<input type="file" accept=".vcf,text/vcard" onchange="vcf(this)" style="width:100%"></label>
   ${[['name','Client name',c.name],['phone','WhatsApp number',c.phone],['rate','Monthly fee ₹ (all cars)',c.rate]].map(([k,l,v])=>
   `<label>${l}<input id="f_${k}" style="width:100%;margin-bottom:8px" value="${esc(v)}" ${k==='rate'?'type="number" min="0"':''} ${k==='name'?'required':''}></label>`).join('')}
   <datalist id="makes">${opts(Object.keys(MODELS))}</datalist>
   <div id="carlist">${cars(c).map(carBox).join('')}</div>
   <button type="button" style="width:100%;margin-bottom:10px" onclick="$('carlist').insertAdjacentHTML('beforeend',carBox())">＋ Add another car</button>
   <div class="row"><button class="pri">Save client</button><button type="button" onclick="render()">Cancel</button></div></form>`;
+}
+const openC=id=>{sel=id;render();scrollTo(0,0)};
+function find(){
+  const k=q.toLowerCase().replace(/\s/g,'');
+  document.querySelectorAll('.item').forEach(e=>e.style.display=e.textContent.toLowerCase().replace(/\s/g,'').includes(k)?'':'none');
+}
+function allCal(){
+  const [y,m]=month.split('-').map(Number);
+  let h='<span></span>'.repeat(new Date(y,m-1,1).getDay());
+  for(let d=1;d<=new Date(y,m,0).getDate();d++){
+    const k=month+'-'+String(d).padStart(2,'0'),all=clients.flatMap(cars),n=all.filter(v=>v.att[k]===1).length,x=all.filter(v=>v.att[k]===0).length;
+    h+=`<button class="d ${k===day?'on':''}" onclick="day='${k}';render()">${d}<small>${n?'<i class="adv">✓'+n+'</i>':''}${x?' <i class="due">✕'+x+'</i>':''}</small></button>`;
+  }
+  const list=(val,title)=>{const l=clients.flatMap(c=>cars(c).filter(v=>v.att[day]===val).map(v=>({c,v})));return `<h2>${title} (${l.length})</h2>`+l.map(({c,v})=>`<div class="card row between link" onclick="openC('${c.id}')" role="button" tabindex="0"><b>${esc(c.name)}</b><span class="plate">${esc(v.no)}</span></div>`).join('')};
+  return `<div class="card"><input type="month" value="${month}" style="width:100%" onchange="month=this.value||month;day=month+'-01';render()"><div class="cal">${[...'SMTWTFS'].map(x=>`<b>${x}</b>`).join('')}${h}</div></div>
+  <div class="card"><b>${day.split('-').reverse().join('/')}</b><br><br><button class="pri" onclick="tab='today';render()">Mark attendance for this day</button></div>`+list(1,'Cleaned')+list(0,'Missed');
+}
+function wa(c,text){
+  let p=(c.phone||'').replace(/\D/g,'').replace(/^0+/,'');if(p.length===10)p='91'+p;
+  window.open('https://wa.me/'+p+'?text='+encodeURIComponent(text),'_blank');
+}
+function statement(){
+  const c=cur(),b=bal(c);
+  const att=cars(c).flatMap(v=>{const days=n=>Object.entries(v.att).filter(([k,x])=>k.startsWith(month)&&x===n).map(([k])=>+k.slice(8)).sort((a,b)=>a-b);
+    return ['',`${v.no} ${[v.make,v.model].filter(Boolean).join(' ')}`,`Cleaned (${days(1).length}): ${days(1).join(', ')||'-'}`,`Missed (${days(0).length}): ${days(0).join(', ')||'-'}`]});
+  const tx=[...c.tx].sort((a,b)=>a.d.localeCompare(b.d)).slice(-30).map(t=>`${t.d.split('-').reverse().join('/')}  ${t.type==='pay'?'Paid':'Charge'} ${money(t.amt)}${t.note?' ('+t.note+')':''}`);
+  wa(c,[`*Car cleaning statement*`,c.name,``,`*${month}*`,...att,``,`*Ledger*`,...tx,``,`*${b>0?'Due: '+money(b):b<0?'Advance: '+money(b):'Paid up'}*`].join('\n'));
+}
+async function pick(){
+  if(window.top!==window){
+    if(confirm('Contacts cannot open inside AppDesk. Open this app in its own tab?'))window.open(location.href,'_blank');
+    return;
+  }
+  if(!navigator.contacts?.select)return alert('This browser cannot open your contacts. Share the contact as a file (.vcf) from your Contacts app, then use "Import contact file".');
+  try{
+    const [p]=await navigator.contacts.select(['name','tel']);
+    if(p)fill(p.name?.[0],p.tel?.[0]);
+  }catch(e){alert('Could not open contacts ('+e.name+'): '+e.message)}
+}
+function fill(name,tel){if(name)$('f_name').value=name;if(tel)$('f_phone').value=tel}
+async function vcf(input){
+  const f=input.files[0];if(!f)return;
+  const t=(await f.text()).split('END:VCARD')[0],get=k=>t.match(new RegExp('^(?:item\\d+\\.)?'+k+'[^:\\r\\n]*:(.*)$','mi'))?.[1].trim();
+  const name=get('FN'),tel=get('TEL');
+  if(!name&&!tel)return alert('No contact found in that file.');
+  fill(name,tel);
 }
 const col=()=>db.collection('cw_owners').doc(uid).collection('clients');
 const shares=()=>db.collection('cw_shares');
