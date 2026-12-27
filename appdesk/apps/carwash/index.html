@@ -60,6 +60,18 @@ form label{display:block}
 .link{cursor:pointer}
 .cal .d{padding:2px 0;min-height:48px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .cal .d small{font-size:.65rem;min-height:1em}.cal .d i{font-style:normal}.cal .d.on i{color:#fff}
+/* car wash theme */
+body{min-height:100vh;background:radial-gradient(circle at 12% 30%,#7fd3ee33 0 34px,transparent 36px),radial-gradient(circle at 88% 55%,#7fd3ee2b 0 52px,transparent 54px),radial-gradient(circle at 30% 85%,#7fd3ee26 0 24px,transparent 26px),var(--bg);background-attachment:fixed}
+header{background:linear-gradient(135deg,#0a5268,#1597bb);margin-bottom:24px}
+header::after{content:"";position:absolute;left:0;right:0;top:100%;height:18px;pointer-events:none;
+background:radial-gradient(circle at 12px 0,#fff 13px,transparent 14px) 0 0/34px 18px repeat-x,radial-gradient(circle at 9px 0,#d9f4fc 9px,transparent 10px) 17px 0/26px 18px repeat-x;filter:drop-shadow(0 2px 2px #0003)}
+.card{border-top:4px solid #38bde0;box-shadow:0 3px 10px #0a526818}
+.pri,.fab{color:#173038;border-color:#d9a900;box-shadow:inset 0 -6px 0 #3f9d5a,0 3px 8px #0003;
+background:radial-gradient(circle,#c99a0055 2px,transparent 3px) 0 0/13px 11px,radial-gradient(circle,#c99a0044 1.5px,transparent 2px) 6px 5px/17px 13px,#ffd43b}
+nav{background:repeating-linear-gradient(45deg,#ffffff14 0 3px,transparent 3px 6px),#0f7f9f;border-top:3px dashed #bdeaf7}
+nav button,nav button.on{color:#fff}
+nav button.on{background:#ffffff33;border-radius:18px}
+#splash{background:radial-gradient(circle at 20% 80%,#fff3 0 60px,transparent 62px),radial-gradient(circle at 80% 20%,#fff2 0 90px,transparent 92px),linear-gradient(160deg,#1597bb,#0a5268)}
 </style>
 </head>
 <body>
@@ -70,7 +82,7 @@ form label{display:block}
 <path d="M112 93l24-22h30v22zM176 71h24q9 0 16 7l14 15h-54z" fill="#7cc7dc"/>
 <g fill="#10262e" stroke="#fff" stroke-width="5"><circle cx="85" cy="140" r="20"/><circle cx="235" cy="140" r="20"/></g></g>
 <circle class="bub" cx="70" cy="120" r="9" style="animation-delay:0.8s"/><circle class="bub" cx="105" cy="85" r="6" style="animation-delay:1.1s"/><circle class="bub" cx="160" cy="75" r="11" style="animation-delay:0.9s"/><circle class="bub" cx="205" cy="90" r="7" style="animation-delay:1.3s"/><circle class="bub" cx="250" cy="125" r="10" style="animation-delay:1s"/><circle class="bub" cx="135" cy="130" r="5" style="animation-delay:1.5s"/><path class="shine" d="M275 60l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/></svg>
-<h1>Car Cleaning Register</h1><p>Version 1.3</p></div>
+<h1>Car Cleaning Register</h1><p>Version 1.4</p></div>
 <script>setTimeout(()=>{const s=document.getElementById('splash');if(s){s.classList.add('bye');setTimeout(()=>s.remove(),500)}},3000)</script>
 <main id="app">Loading…</main>
 
@@ -116,7 +128,7 @@ const top_=c=>`<div class="card"><h2>${esc(c.name)}</h2><span class="plate">${es
 /* ---------- owner screens ---------- */
 function render(){
   const head=`<header>${sel?`<button onclick="sel=null;render()" aria-label="Back">‹ Back</button>`:''}<h1>${sel?'Client':tab==='today'?'Attendance':tab==='cal'?'Calendar':'Clients'}</h1><button onclick="firebase.auth().signOut()">Sign out</button></header>
-  <nav>${[['today','✅','Attendance'],['cal','📅','Calendar'],['clients','👥','Clients']].map(([t,i,l])=>`<button class="${tab===t?'on':''}" onclick="tab='${t}';sel=null;render()"><span>${i}</span>${l}</button>`).join('')}</nav>`;
+  <nav>${[['today','🧽','Attendance'],['cal','🫧','Calendar'],['clients','🚗','Clients']].map(([t,i,l])=>`<button class="${tab===t?'on':''}" onclick="tab='${t}';sel=null;render()"><span>${i}</span>${l}</button>`).join('')}</nav>`;
   const c=clients.find(x=>x.id===sel);
   if(c){
     app.innerHTML=head+top_(c)+`<div class="row"><button class="pri" onclick="statement()">Send statement on WhatsApp</button><button onclick="share()">${c.token?'Send ledger link':'Create ledger link'}</button>
@@ -131,10 +143,10 @@ function render(){
     const done=clients.filter(c=>c.att?.[day]===1).length;
     app.innerHTML=head+`<div class="row card"><input type="date" value="${day}" onchange="day=this.value||day;render()"><b>${done} of ${clients.length} cleaned</b></div>`+
     (clients.map(c=>`<div class="card row between"><div class="link" onclick="openC('${c.id}')" role="button" tabindex="0"><b>${esc(c.name)}</b><br><span class="plate">${esc(c.car)}</span></div><div class="row">
-    <button class="${c.att?.[day]===1?'on ok':''}" onclick="mark('${c.id}',1)">Cleaned</button><button class="${c.att?.[day]===0?'on no':''}" onclick="mark('${c.id}',0)">Missed</button></div></div>`).join('')||'<p class="card">Add your first client in the Clients tab.</p>');
+    <button class="${c.att?.[day]===1?'on ok':''}" onclick="mark('${c.id}',1)">🧽 Cleaned</button><button class="${c.att?.[day]===0?'on no':''}" onclick="mark('${c.id}',0)">Missed</button></div></div>`).join('')||'<p class="card">Add your first client in the Clients tab.</p>');
   }else{
     const due=clients.reduce((s,c)=>s+Math.max(0,bal(c)),0);
-    app.innerHTML=head+`<div class="row between card"><b>Total due ${money(due)}</b><input type="search" placeholder="Search name or car number" style="flex-basis:100%" value="${esc(q)}" oninput="q=this.value;find()"></div><button class="pri fab" onclick="editClient()">＋ Add client</button>`+
+    app.innerHTML=head+`<div class="row between card"><b>Total due ${money(due)}</b><input type="search" placeholder="Search name or car number" style="flex-basis:100%" value="${esc(q)}" oninput="q=this.value;find()"></div><button class="pri fab" onclick="editClient()">🧴 Add client</button>`+
     clients.map(c=>`<div class="card row between item" onclick="sel='${c.id}';render()" tabindex="0" onkeydown="if(event.key==='Enter')this.click()"><div><b>${esc(c.name)}</b><br><span class="plate">${esc(c.car)}</span></div>${balHTML(c)}</div>`).join('');
     find();
   }
