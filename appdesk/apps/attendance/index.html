@@ -117,6 +117,12 @@ th{font-size:.85rem;color:var(--muted)}
 .mon>summary b{flex:1}
 .mon>summary span{color:var(--muted);font-size:.85rem}
 .mon .table-scroll{padding:0 10px 8px}
+.chart-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.chart-head h2{margin:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--bg);color:var(--ink);padding:6px 14px;font:inherit;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.chart-scroll{overflow-x:auto}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);padding:20px;max-width:360px;width:calc(100% - 32px)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
@@ -293,6 +299,19 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
           <p class="msg" id="schMsg" role="status"></p>
         </section>
       </div>
+
+      <section class="card full" aria-labelledby="chartT">
+        <div class="chart-head">
+          <h2 id="chartT">Attendance trend</h2>
+          <div class="seg" id="chartMode" role="group" aria-label="Chart view">
+            <button type="button" data-m="pct" aria-pressed="true">Percent</button>
+            <button type="button" data-m="days" aria-pressed="false">Days</button>
+          </div>
+        </div>
+        <div class="chart-scroll" id="chart"></div>
+        <div class="legend" id="chartLegend"></div>
+        <p class="hint" id="chartNote" style="text-align:center"></p>
+      </section>
 
       <section class="card full" aria-labelledby="histT">
         <h2 id="histT">History</h2>
@@ -651,7 +670,7 @@ const fmt=n=>Number.isInteger(n)?n:n.toFixed(1);
 
 function ring(p,col){
   const C=163.4,t=(p%1?p.toFixed(2):p)+'%';
-  return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--ringbg)" stroke-width="7"/>'+
+  return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" style="stroke:var(--ringbg)" stroke-width="7"/>'+
     (p>0?'<circle cx="32" cy="32" r="26" fill="none" stroke="'+col+'" stroke-opacity=".55" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(C*Math.min(p,100)/100)+' '+C+'" transform="rotate(-90 32 32)"/>':'')+
     '<text x="32" y="35" text-anchor="middle" font-size="10" fill="'+col+'">'+t+'</text></svg>';
 }
@@ -677,6 +696,7 @@ function renderSummary(){
     const n=c[i[0]],p=mden?n*100/mden:0;
     return '<div class="rc">'+ring(p,i[2])+'<div><b>'+i[1]+'</b><span>'+(n?n+' day'+(n>1?'s':''):'-')+'</span></div></div>';
   }).join('');
+  renderChart();
 }
 function renderCal(){
   const cal=$('cal');cal.innerHTML='';
@@ -753,6 +773,89 @@ $('clearSchool').onclick=async()=>{
 };
 
 /* ---- History ---- */
+/* ---- Month-by-month chart ---- */
+let chartMode='pct';
+function monthStats(ym){
+  const R=recs(),x=school(),c={go:0,no:0,leave:0,half:0};
+  let att=0,den=0;
+  const val=r=>r.s==='go'?1:r.s==='half'?.5:0;
+  if(x){
+    eachDay(ym+'-01',[lastDay(x),ym+'-31'].sort()[0],k=>{
+      if(k.slice(0,7)!==ym||!isWork(k,x))return;
+      const r=R[k];if(r&&r.s==='hol')return;
+      den++;if(r){att+=val(r);c[r.s]++;}
+    });
+  }else{
+    Object.keys(R).forEach(k=>{
+      const r=R[k];if(k.slice(0,7)!==ym||r.s==='hol')return;
+      den++;att+=val(r);c[r.s]++;
+    });
+  }
+  return {ym,c,att,den,total:c.go+c.no+c.leave+c.half};
+}
+function chartMonths(){
+  const ks=Object.keys(recs()).sort(),x=school();
+  const first=[ks[0],x&&x.start].filter(Boolean).sort()[0];
+  if(!first)return [];
+  const last=[iso(new Date()).slice(0,7),ks.length?ks[ks.length-1].slice(0,7):''].sort().pop();
+  const out=[];let y=+first.slice(0,4),m=+first.slice(5,7);
+  for(;;){
+    const ym=y+'-'+String(m).padStart(2,'0');
+    if(ym>last)break;
+    out.push(ym);m++;if(m>12){m=1;y++;}
+  }
+  return out.slice(-12);
+}
+function renderChart(){
+  const el=$('chart'),pct=chartMode==='pct';
+  const ms=chartMonths().map(monthStats).filter(m=>m.den>0);
+  if(!ms.length){el.innerHTML='<p class="empty-note">No attendance to chart yet.</p>';$('chartLegend').innerHTML='';$('chartNote').textContent='';return;}
+  const slot=56,L=36,T=20,PH=150,W=Math.max(300,L+ms.length*slot+8),H=T+PH+40;
+  const max=pct?100:Math.max(4,...ms.map(m=>m.total));
+  const y=v=>T+PH-v/max*PH;
+  const ticks=pct?[0,25,50,75,100]:[...new Set([0,Math.round(max/2),max])];
+  let g='';
+  ticks.forEach(v=>{
+    g+='<line x1="'+L+'" x2="'+(W-4)+'" y1="'+y(v)+'" y2="'+y(v)+'" style="stroke:var(--line)"/>'+
+       '<text x="'+(L-6)+'" y="'+(y(v)+3)+'" text-anchor="end" font-size="10" style="fill:var(--muted)">'+v+(pct?'%':'')+'</text>';
+  });
+  if(pct)g+='<line x1="'+L+'" x2="'+(W-4)+'" y1="'+y(75)+'" y2="'+y(75)+'" stroke-dasharray="4 3" style="stroke:#7c4dff"/>';
+  ms.forEach((m,i)=>{
+    const x=L+i*slot+(slot-30)/2,cx=x+15,d=parse(m.ym+'-01');
+    const name=d.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+    if(pct){
+      const p=m.att*100/m.den,h=p/100*PH,col=p>=75?'#43a047':p>=50?'#f59e0b':'#f0505c';
+      g+='<g><title>'+esc(name+': '+p.toFixed(1)+'% ('+fmt(m.att)+' of '+m.den+' days)')+'</title>'+
+         '<rect x="'+x+'" y="'+(T+PH-h)+'" width="30" height="'+h+'" rx="4" fill="'+col+'"/>'+
+         '<text x="'+cx+'" y="'+(T+PH-h-4)+'" text-anchor="middle" font-size="10" style="fill:var(--ink)">'+Math.round(p)+'%</text></g>';
+    }else{
+      let yy=T+PH;const parts=[];
+      g+='<g>';
+      [['go','#4caf50'],['half','#0d9488'],['leave','#f59e0b'],['no','#f0505c']].forEach(sx=>{
+        const n=m.c[sx[0]];if(!n)return;
+        const h=n/max*PH;yy-=h;parts.push(LABEL[sx[0]]+' '+n);
+        g+='<rect x="'+x+'" y="'+yy+'" width="30" height="'+h+'" fill="'+sx[1]+'"/>';
+      });
+      g+='<title>'+esc(name+': '+parts.join(', '))+'</title>'+
+         '<text x="'+cx+'" y="'+(yy-4)+'" text-anchor="middle" font-size="10" style="fill:var(--ink)">'+m.total+'</text></g>';
+    }
+    g+='<text x="'+cx+'" y="'+(T+PH+15)+'" text-anchor="middle" font-size="10" style="fill:var(--muted)">'+esc(d.toLocaleDateString(undefined,{month:'short'}))+'</text>'+
+       '<text x="'+cx+'" y="'+(T+PH+27)+'" text-anchor="middle" font-size="9" style="fill:var(--muted)">'+d.getFullYear()+'</text>';
+  });
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="'+(ms.length>6?W+'px':'100%')+'" style="display:block" role="img" aria-label="Attendance by month">'+g+'</svg>';
+  const dot=(b,bg,t)=>'<span><i style="border-color:'+b+';background:'+bg+'"></i>'+t+'</span>';
+  $('chartLegend').innerHTML=pct
+    ?dot('#43a047','#43a047','75% and above')+dot('#f59e0b','#f59e0b','50 to 74%')+dot('#f0505c','#f0505c','Below 50%')+'<span>Dashed line: 75%</span>'
+    :dot('#4caf50','#4caf50','Present')+dot('#0d9488','#0d9488','Half day')+dot('#f59e0b','#f59e0b','Leave')+dot('#f0505c','#f0505c','Absent');
+  $('chartNote').textContent=school()?'Based on school working days. Holidays are not counted.':'Based on marked days. Add a school calendar for the actual percentage.';
+}
+$('chartMode').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  chartMode=b.dataset.m;
+  $('chartMode').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  renderChart();
+};
+
 const openMon={};
 function renderRows(){
   const R=recs(),f=$('filter').value,cur=iso(view).slice(0,7);
