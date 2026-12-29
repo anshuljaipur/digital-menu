@@ -19,6 +19,8 @@ td,th{border-bottom:1px solid var(--line);padding:7px 4px;text-align:right;verti
 td:first-child,th:first-child{text-align:left}
 .cr{color:var(--cr)}.dr{color:var(--dr)}
 td button{width:auto;padding:2px 8px;margin:0;background:none;color:var(--dr)}
+input{min-width:0}
+input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-height:46px;display:block}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -63,8 +65,8 @@ let col, all=[], shown=[], stop;
 function parseSMS(text){
   let t=text.replace(/\s+/g,' ').trim();
   const num=s=>s?parseFloat(s.replace(/,/g,'')):'';
-  const cur='(?:Rs\\.?|INR|₹)\\s*', n='([\\d,]+(?:\\.\\d{1,2})?)';
-  const balRe=new RegExp('(?:avl\\.?|available|avail|clear|total)?\\s*\\bbal(?:ance)?\\b[^\\d]{0,20}?'+n,'i');
+  const cur='(?:Rs\\.?|INR|₹)\\s*[:.\\-]?\\s*', n='([\\d,]+(?:\\.\\d{1,2})?)';
+  const balRe=new RegExp('(?:avl\\.?|available|avail|clear|total)?\\s*\\b(?:bal(?:ance)?|ba)\\b[^\\d]{0,20}?'+n,'i');
   const bal=num((t.match(balRe)||[])[1]);
   const rest=t.replace(balRe,' ');
   const amt=rest.match(new RegExp('(?:debited|credited)\\s*(?:by|with|for)\\s*(?:'+cur+')?'+n,'i'))
@@ -73,7 +75,7 @@ function parseSMS(text){
   const d=at(/\b(debited|spent|withdrawn|paid|sent|purchase|dr)\b/i), c=at(/\b(credited|received|deposited|refund(ed)?|cr)\b/i);
   let date='', m=t.match(/\b(\d{4})-(\d\d)-(\d\d)\b/);
   if(m) date=`${m[1]}-${m[2]}-${m[3]}`;
-  else if(m=t.match(/\b(\d{1,2})[-\/. ]?(\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\/. ]?(\d{4}|\d\d)\b/i)){
+  else if(m=t.match(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d\d)\b/)||t.match(/\b(\d{1,2})[-\/. ]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\/. ]?(\d{4}|\d\d)\b/i)){
     const mo=isNaN(m[2])?'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase())/3+1:+m[2];
     if(mo>=1&&mo<=12&&+m[1]<=31) date=`${m[3].length==2?'20'+m[3]:m[3]}-${String(mo).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
   }
@@ -82,7 +84,7 @@ function parseSMS(text){
     acct:(t.match(/(?:a\/c|acct|account|card)\D{0,15}?(\d{3,})/i)||[])[1]?.slice(-4)||'',
     bank:(t.match(/\b(SBI|HDFC|ICICI|Axis|PNB|BOB|Baroda|Kotak|Canara|IDFC|IndusInd|Union Bank|IPPB|POSB|Yes Bank|AU Bank)\b/i)||[])[1]||'',
     ref:(t.match(/(?:ref|utr|rrn|txn)(?:\s*(?:no|id|number))?[\s.:#-]*([A-Z]*\d{6,})/i)||[])[1]||'',
-    note:(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||[])[1]||''
+    note:(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||t.match(/\bby\s+((?!rs\b)[a-z][a-z ]{2,30}?(?:a\/c\s*\*?\d+)?)(?=\s+(?:avl|bal|ref)\b|[.,;(]|$)/i)||[])[1]||''
   };
 }
 
@@ -91,15 +93,24 @@ function review(text){
   const p=parseSMS(text);
   fields.forEach(f=>$(f).value=p[f]??'');
   $('form').hidden=false;
-  say('Check the details, then save.');
+  say(p.amount?'Check the details, then save.':'Amount not found. Take a closer, sharper photo, or fill in the details yourself.');
 }
 $('read').onclick=()=>$('sms').value.trim()?review($('sms').value):say('Paste an SMS or choose a photo first.');
+async function clean(file){
+  const img=await createImageBitmap(file), k=Math.min(1,600/Math.max(img.width,img.height));
+  const c=document.createElement('canvas'); c.width=img.width*k; c.height=img.height*k;
+  const g=c.getContext('2d'); g.imageSmoothingQuality='high'; g.drawImage(img,0,0,c.width,c.height);
+  const d=g.getImageData(0,0,c.width,c.height), a=d.data;
+  for(let i=0;i<a.length;i+=4) a[i]=a[i+1]=a[i+2]=.3*a[i]+.6*a[i+1]+.1*a[i+2];
+  g.putImageData(d,0,0); return c;
+}
 $('photo').onchange=async e=>{
   const file=e.target.files[0]; if(!file)return;
   say('Reading photo…');
   try{
     const w=await Tesseract.createWorker('eng');
-    const {data}=await w.recognize(file); await w.terminate();
+    await w.setParameters({tessedit_pageseg_mode:'4'});
+    const {data}=await w.recognize(await clean(file)); await w.terminate();
     $('sms').value=data.text; review(data.text);
   }catch(err){say('Could not read the photo. Try a clear screenshot, or paste the SMS.')}
   e.target.value='';
