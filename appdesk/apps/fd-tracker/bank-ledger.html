@@ -55,7 +55,6 @@ td button{width:auto;padding:2px 8px;margin:0;background:none;color:var(--dr)}
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="../../firebase-config.js"></script>
 <script>
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 const fields=['date','type','amount','bank','acct','note','ref','bal'];
@@ -148,9 +147,26 @@ $('csv').onclick=()=>{
   a.download='bank-ledger.csv'; a.click();
 };
 
-const cfg=typeof firebaseConfig!=='undefined'?firebaseConfig:window.firebaseConfig;
-if(!cfg) say('firebase-config.js was not found or does not define firebaseConfig.');
-else{
+async function loadConfig(){
+  for(const path of ['../../firebase-config.js','../firebase-config.js']){
+    try{
+      const r=await fetch(path,{cache:'no-store'}); if(!r.ok) continue;
+      const src=(await r.text()).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,'');
+      const c={};
+      ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'].forEach(k=>{
+        const m=src.match(new RegExp(k+'["\']?\\s*[:=]\\s*["\'`]([^"\'`]+)'));
+        if(m) c[k]=m[1];
+      });
+      if(c.apiKey&&c.projectId) return c;
+      say('firebase-config.js was found, but apiKey or projectId could not be read.'); return;
+    }catch(e){}
+  }
+  say('firebase-config.js was not found. Check its folder.');
+}
+$('login').disabled=true;
+loadConfig().then(cfg=>{
+  if(!cfg) return;
+  $('login').disabled=false;
   if(!firebase.apps.length) firebase.initializeApp(cfg);
   const auth=firebase.auth();
   $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>say('Sign-in failed. Try again.'));
@@ -160,7 +176,7 @@ else{
     col=firebase.firestore().collection('users').doc(u.uid).collection('bankTxns');
     stop=col.orderBy('date','desc').onSnapshot(s=>{all=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>say('Could not load. Check Firebase rules.'));
   });
-}
+});
 </script>
 </body>
 </html>
