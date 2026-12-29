@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bank Ledger</title>
+<style>
+:root{--bg:#eef3f1;--paper:#fff;--ink:#14302b;--line:#b9d3cb;--cr:#0b7a4b;--dr:#b3362c;--btn:#14504a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c19;--paper:#172824;--ink:#e3efeb;--line:#2e4a43;--cr:#5fd39b;--dr:#ff8f82;--btn:#2b7a6f;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;max-width:640px;margin:auto}
+h1{font:600 24px Georgia,serif;margin:4px 0 12px}
+section{background:var(--paper);border:1px solid var(--line);padding:12px;margin-bottom:12px;border-radius:6px}
+input,select,textarea,button,.file{font:inherit;width:100%;padding:10px;margin-top:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+button,.file{background:var(--btn);color:#fff;display:block;text-align:center;cursor:pointer}
+.row{display:flex;gap:8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:7px 4px;text-align:right;vertical-align:top}
+td:first-child,th:first-child{text-align:left}
+.cr{color:var(--cr)}.dr{color:var(--dr)}
+td button{width:auto;padding:2px 8px;margin:0;background:none;color:var(--dr)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Bank Ledger</h1>
+<button id="login">Sign in with Google</button>
+<p id="msg" role="status"></p>
+<main id="app" hidden>
+<section>
+  <label class="file">Photo or screenshot of SMS<input id="photo" type="file" accept="image/*" hidden></label>
+  <textarea id="sms" rows="4" placeholder="Or paste one bank SMS here"></textarea>
+  <button id="read">Read SMS</button>
+</section>
+<section id="form" hidden>
+  <input id="date" type="date" aria-label="Date">
+  <div class="row">
+    <select id="type" aria-label="Type"><option value="">Debit or credit?</option><option value="dr">Debit (money out)</option><option value="cr">Credit (money in)</option></select>
+    <input id="amount" type="number" step="0.01" placeholder="Amount">
+  </div>
+  <div class="row"><input id="bank" placeholder="Bank"><input id="acct" placeholder="A/c last 4" maxlength="4"></div>
+  <input id="note" placeholder="Note (paid to / received from)">
+  <div class="row"><input id="ref" placeholder="Ref no."><input id="bal" type="number" step="0.01" placeholder="Balance"></div>
+  <button id="save">Save entry</button>
+</section>
+<section>
+  <div class="row"><input id="month" type="month" aria-label="Month"><select id="filter" aria-label="Account"></select></div>
+  <p id="totals"></p>
+  <table><thead><tr><th>Entry</th><th>Debit</th><th>Credit</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <button id="csv">Download for Excel</button>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="../firebase-config.js"></script>
+<script>
+const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
+const fields=['date','type','amount','bank','acct','note','ref','bal'];
+let col, all=[], shown=[], stop;
+
+function parseSMS(text){
+  let t=text.replace(/\s+/g,' ').trim();
+  const num=s=>s?parseFloat(s.replace(/,/g,'')):'';
+  const cur='(?:Rs\\.?|INR|₹)\\s*', n='([\\d,]+(?:\\.\\d{1,2})?)';
+  const balRe=new RegExp('(?:avl\\.?|available|avail|clear|total)?\\s*\\bbal(?:ance)?\\b[^\\d]{0,20}?'+n,'i');
+  const bal=num((t.match(balRe)||[])[1]);
+  const rest=t.replace(balRe,' ');
+  const amt=rest.match(new RegExp('(?:debited|credited)\\s*(?:by|with|for)\\s*(?:'+cur+')?'+n,'i'))
+    ||rest.match(new RegExp(cur+n,'i'));
+  const at=re=>{const i=t.search(re);return i<0?1e9:i};
+  const d=at(/\b(debited|spent|withdrawn|paid|sent|purchase|dr)\b/i), c=at(/\b(credited|received|deposited|refund(ed)?|cr)\b/i);
+  let date='', m=t.match(/\b(\d{4})-(\d\d)-(\d\d)\b/);
+  if(m) date=`${m[1]}-${m[2]}-${m[3]}`;
+  else if(m=t.match(/\b(\d{1,2})[-\/. ]?(\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\/. ]?(\d{4}|\d\d)\b/i)){
+    const mo=isNaN(m[2])?'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase())/3+1:+m[2];
+    if(mo>=1&&mo<=12&&+m[1]<=31) date=`${m[3].length==2?'20'+m[3]:m[3]}-${String(mo).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  }
+  return {
+    date, type:d<c?'dr':c<d?'cr':'', amount:num(amt&&amt[1]), bal,
+    acct:(t.match(/(?:a\/c|acct|account|card)\D{0,15}?(\d{3,})/i)||[])[1]?.slice(-4)||'',
+    bank:(t.match(/\b(SBI|HDFC|ICICI|Axis|PNB|BOB|Baroda|Kotak|Canara|IDFC|IndusInd|Union Bank|IPPB|POSB|Yes Bank|AU Bank)\b/i)||[])[1]||'',
+    ref:(t.match(/(?:ref|utr|rrn|txn)(?:\s*(?:no|id|number))?[\s.:#-]*([A-Z]*\d{6,})/i)||[])[1]||'',
+    note:(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||[])[1]||''
+  };
+}
+
+function review(text){
+  if(/(otp|one.?time password)\s*(is|:)|is your (otp|one.?time)|\d{4,8} is (the|your) otp/i.test(text)) return say('This is an OTP message, so it was not read.');
+  const p=parseSMS(text);
+  fields.forEach(f=>$(f).value=p[f]??'');
+  $('form').hidden=false;
+  say('Check the details, then save.');
+}
+$('read').onclick=()=>$('sms').value.trim()?review($('sms').value):say('Paste an SMS or choose a photo first.');
+$('photo').onchange=async e=>{
+  const file=e.target.files[0]; if(!file)return;
+  say('Reading photo…');
+  try{
+    const w=await Tesseract.createWorker('eng');
+    const {data}=await w.recognize(file); await w.terminate();
+    $('sms').value=data.text; review(data.text);
+  }catch(err){say('Could not read the photo. Try a clear screenshot, or paste the SMS.')}
+  e.target.value='';
+};
+
+$('save').onclick=async()=>{
+  const x=Object.fromEntries(fields.map(f=>[f,$(f).value.trim()]));
+  x.amount=+x.amount; x.bal=x.bal===''?'':+x.bal;
+  if(!x.date||!x.type||!(x.amount>0)) return say('Fill in date, debit or credit, and amount.');
+  const key=[x.date,x.type,x.amount,x.acct,x.ref||x.bal||x.note].join('_').replace(/[\/\s]/g,'-');
+  $('save').disabled=true;
+  try{
+    const doc=col.doc(key);
+    if((await doc.get()).exists && !confirm('This looks like an entry you already saved. Replace it?')) return;
+    await doc.set(x);
+    $('form').hidden=true; $('sms').value=''; say('Entry saved.');
+  }catch(e){say('Not saved. Check your internet and Firebase rules.')}
+  finally{$('save').disabled=false}
+};
+
+function render(){
+  const accts=[...new Set(all.map(x=>x.acct).filter(Boolean))], a=$('filter').value;
+  $('filter').replaceChildren(new Option('All accounts',''),...accts.map(v=>new Option('A/c '+v,v)));
+  $('filter').value=a;
+  shown=all.filter(x=>x.date.startsWith($('month').value)&&(!a||x.acct===a));
+  const sum=t=>shown.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0).toFixed(2);
+  $('totals').textContent=`In ₹${sum('cr')}, out ₹${sum('dr')}`;
+  $('rows').replaceChildren(...shown.map(x=>{
+    const tr=document.createElement('tr');
+    [`${x.date} ${x.bank} ${x.acct}\n${x.note}`,x.type==='dr'?x.amount.toFixed(2):'',x.type==='cr'?x.amount.toFixed(2):''].forEach((v,i)=>{
+      const td=tr.insertCell(); td.textContent=v; td.style.whiteSpace=i?'':'pre-line'; td.className=['','dr','cr'][i];
+    });
+    const b=document.createElement('button'); b.textContent='×'; b.ariaLabel='Delete entry';
+    b.onclick=()=>confirm('Delete this entry?')&&col.doc(x.id).delete().catch(()=>say('Could not delete.'));
+    tr.insertCell().append(b); return tr;
+  }));
+}
+$('month').value=new Date().toLocaleDateString('en-CA').slice(0,7);
+$('month').onchange=$('filter').onchange=render;
+$('csv').onclick=()=>{
+  const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const csv=[fields,...shown.map(x=>fields.map(f=>x[f]))].map(r=>r.map(cell).join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
+  a.download='bank-ledger.csv'; a.click();
+};
+
+const cfg=typeof firebaseConfig!=='undefined'?firebaseConfig:window.firebaseConfig;
+if(!cfg) say('firebase-config.js was not found or does not define firebaseConfig.');
+else{
+  if(!firebase.apps.length) firebase.initializeApp(cfg);
+  const auth=firebase.auth();
+  $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>say('Sign-in failed. Try again.'));
+  auth.onAuthStateChanged(u=>{
+    $('login').hidden=!!u; $('app').hidden=!u; stop&&stop();
+    if(!u)return;
+    col=firebase.firestore().collection('users').doc(u.uid).collection('bankTxns');
+    stop=col.orderBy('date','desc').onSnapshot(s=>{all=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>say('Could not load. Check Firebase rules.'));
+  });
+}
+</script>
+</body>
+</html>
