@@ -14,5 +14,6 @@
   {"name":"KeyBoard Test","icon":"⌨️","path":"apps/trip_manager/keyboard-test.html"},
   {"name":"School Attendance","icon":"🙋","path":"apps/attendance/index.html"},
   {"name":"Car Wash","icon":"🚘💦","path":"apps/carwash/index.html"},
+   {"name":"Bank Ledger","icon":"🖨️","path":"apps/fd-tracker/bank-ledger.html"},
   {"name":"NewsPaper Tracker","icon":"🗞️","path":"apps/newspaper/index.html"}
 ]
