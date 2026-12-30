@@ -93,7 +93,8 @@ async function autoAdd(snap){
 }
 
 function parseSMS(text){
-  let t=text.replace(/\s+/g,' ').trim();
+  let t=text.replace(/\s+/g,' ').replace(/\bA\s?(?:\/f|f|l|1|\|)c\b/g,'A/c').trim();
+  const upi=t.match(/UPI\s*\/\s*(?:DR|CR)\s*\/\s*(\d{6,})\s*\/\s*([^\/]+?)\s*\//i);
   const num=s=>s?parseFloat(s.replace(/,/g,'')):'';
   const cur='(?:Rs\\.?|INR|₹)\\s*[:.\\-]?\\s*', n='([\\d,]+(?:\\.\\d{1,2})?)';
   const balRe=new RegExp('(?:avl\\.?|available|avail|clear|total)?\\s*\\b(?:bal(?:ance)?|ba)\\b[^\\d]{0,20}?'+n,'i');
@@ -111,10 +112,10 @@ function parseSMS(text){
   }
   return {
     date, type:d<c?'dr':c<d?'cr':'', amount:num(amt&&amt[1]), bal,
-    acct:(t.match(/(?:a\/c|acct|account|card)\D{0,15}?(\d{3,})/i)||[])[1]?.slice(-4)||'',
-    bank:(t.match(/\b(SBI|HDFC|ICICI|Axis|PNB|BOB|Baroda|Kotak|Canara|IDFC|IndusInd|Union Bank|IPPB|POSB|Yes Bank|AU Bank)\b/i)||[])[1]||'',
-    ref:(t.match(/\b(?:ref|utr|rrn|txn)\b.{0,25}?\b([A-Z]{0,6}\d{6,})/i)||[])[1]||'',
-    note:(t.match(/\d{9,}\s*-\s*([A-Za-z][A-Za-z0-9 &]{2,30}?)(?=\s*(?:\.|$|bal\b))/i)||[])[1]||(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||t.match(/\bby\s+((?!rs\b)[a-z][a-z ]{2,30}?(?:a\/c\s*\*?\d+)?)(?=\s+(?:avl|bal|ref)\b|[.,;(]|$)/i)||[])[1]||''
+    acct:(t.match(/\b(?:X+|\*+)\s?(\d{4})\b/i)||t.match(/(?:a\/c|acct|account|card)\D{0,15}?(\d{3,})/i)||[])[1]?.slice(-4)||'',
+    bank:/\bAU\s+A\/c/i.test(t)?'AU Bank':(t.match(/\b(SBI|HDFC|ICICI|Axis|PNB|BOB|Baroda|Kotak|Canara|IDFC|IndusInd|Union Bank|IPPB|POSB|Yes Bank|AU Bank)\b/i)||[])[1]||'',
+    ref:upi?upi[1]:(t.match(/\b(?:ref|utr|rrn|txn)\b.{0,25}?\b([A-Z]{0,6}\d{6,})/i)||[])[1]||'',
+    note:upi?upi[2]:(t.match(/\d{9,}\s*-\s*([A-Za-z][A-Za-z0-9 &]{2,30}?)(?=\s*(?:\.|$|bal\b))/i)||[])[1]||(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||t.match(/\bby\s+((?!rs\b)[a-z][a-z ]{2,30}?(?:a\/c\s*\*?\d+)?)(?=\s+(?:avl|bal|ref)\b|[.,;(]|$)/i)||[])[1]||''
   };
 }
 
