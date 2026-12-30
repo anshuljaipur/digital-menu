@@ -4,55 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bank Ledger</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><text y=%2226%22 font-size=%2226%22>🏦</text></svg>">
 <style>
-:root{--bg:#eef3f1;--paper:#fff;--ink:#14302b;--line:#b9d3cb;--cr:#0b7a4b;--dr:#b3362c;--btn:#14504a;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1c19;--paper:#172824;--ink:#e3efeb;--line:#2e4a43;--cr:#5fd39b;--dr:#ff8f82;--btn:#2b7a6f;color-scheme:dark}}
-*{box-sizing:border-box}
-body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;max-width:640px;margin:auto}
-h1{font:600 24px Georgia,serif;margin:4px 0 12px}
-section{background:var(--paper);border:1px solid var(--line);padding:12px;margin-bottom:12px;border-radius:6px}
-input,select,textarea,button,.file{font:inherit;width:100%;padding:10px;margin-top:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
-button,.file{background:var(--btn);color:#fff;display:block;text-align:center;cursor:pointer}
+:root{--bg:#f1f4fb;--card:#fff;--ink:#16213e;--mute:#64708f;--line:#dbe1f0;--cr:#08784a;--dr:#c0362c;--a:#2842a8;--a2:#0f8b8d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1224;--card:#171e36;--ink:#e8ecfa;--mute:#9aa5c4;--line:#2b3457;--cr:#55d69b;--dr:#ff8d80;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:1000px;padding:14px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+header{background:linear-gradient(135deg,var(--a),var(--a2));color:#fff;border-radius:18px;padding:52px 18px 18px;margin-bottom:12px;display:flex;gap:12px;align-items:center}
+header h1{margin:0;font:700 24px Georgia,serif}header small{opacity:.85}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-5px;flex:none}
+header .i{width:40px;height:40px}
+h2{font-size:17px;margin:0 0 4px}h2 .i{color:var(--a2);margin-right:6px}
+section,details,#inbox>div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;min-width:0}
+input,select,textarea,button,.file{font:inherit;width:100%;min-width:0;min-height:46px;padding:10px;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;display:block}
+button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;text-align:center;cursor:pointer;font-weight:600}
+.file{background:var(--a2);border-color:var(--a2)}
 .row{display:flex;gap:8px}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
-td,th{border-bottom:1px solid var(--line);padding:7px 4px;text-align:right;vertical-align:top}
-td:first-child,th:first-child{text-align:left}
+.grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.grid{grid-template-columns:2fr 3fr;align-items:start}}
+.cards{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));margin:10px 0}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card)}
+.stat small,.tx small{color:var(--mute);display:block;overflow-wrap:anywhere}.stat b{font-size:17px;overflow-wrap:anywhere}
 .cr{color:var(--cr)}.dr{color:var(--dr)}
-td button{width:auto;padding:2px 8px;margin:0;background:none;color:var(--dr)}
-input{min-width:0}
-input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-height:46px;display:block}
-[hidden]{display:none!important}
+.day{margin:14px 0 4px;color:var(--mute);font-size:13px;font-weight:700}
+.tx{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.tx>div{flex:1;min-width:0}
+.tx .badge{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:2px solid currentColor}
+.tx button{width:36px;min-height:36px;margin:0;padding:0;background:none;border:0;color:var(--mute)}
+#splash{position:fixed;inset:0;z-index:99;display:grid;place-content:center;text-align:center;color:#fff;background:linear-gradient(160deg,var(--a),var(--a2));animation:bye .4s 1.4s forwards}
+#splash .i{width:96px;height:96px;margin:auto;stroke-width:1.4;animation:pop .7s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+@keyframes bye{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#splash .i{animation:none}}
 </style>
 </head>
 <body>
-<h1>Bank Ledger</h1>
+<div id="splash" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6H3zm2 2v6m4-6v6m6-6v6m4-6v6M3 20h18"/></svg><h1>Bank Ledger</h1><p>Every rupee, in and out</p></div>
+<header><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6H3zm2 2v6m4-6v6m6-6v6m4-6v6M3 20h18"/></svg><div><h1>Bank Ledger</h1><small>Your SMS passbook</small></div></header>
 <button id="login">Sign in with Google</button>
 <p id="msg" role="status"></p>
 <main id="app" hidden>
+<div id="inbox" hidden></div>
+<h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l12-3v3M16 13h2"/></svg>Account balances</h2>
+<div class="cards" id="balances"></div>
+<div class="grid">
+<div>
 <section>
-  <label class="file">Photo or screenshot of SMS<input id="photo" type="file" accept="image/*" hidden></label>
+  <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 100-6 3 3 0 000 6"/></svg>Add from SMS</h2>
+  <label class="file"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 100-6 3 3 0 000 6"/></svg> Photo or screenshot<input id="photo" type="file" accept="image/*" hidden></label>
   <textarea id="sms" rows="4" placeholder="Or paste one bank SMS here"></textarea>
   <button id="read">Read SMS</button>
 </section>
-<section id="inbox" hidden></section>
 <section id="form" hidden>
+  <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Check entry</h2>
   <input id="date" type="date" aria-label="Date">
-  <div class="row">
-    <select id="type" aria-label="Type"><option value="">Debit or credit?</option><option value="dr">Debit (money out)</option><option value="cr">Credit (money in)</option></select>
-    <input id="amount" type="number" step="0.01" placeholder="Amount">
-  </div>
+  <div class="row"><select id="type" aria-label="Type"><option value="">Debit or credit?</option><option value="dr">Debit (money out)</option><option value="cr">Credit (money in)</option></select><input id="amount" type="number" step="0.01" placeholder="₹ Amount"></div>
   <div class="row"><input id="bank" placeholder="Bank"><input id="acct" placeholder="A/c last 4" maxlength="4"></div>
   <input id="note" placeholder="Note (paid to / received from)">
   <div class="row"><input id="ref" placeholder="Ref no."><input id="bal" type="number" step="0.01" placeholder="Balance"></div>
   <button id="save">Save entry</button>
 </section>
+<details><summary><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7zM11 18h2"/></svg> Phone setup for auto entry</summary><p id="setup" style="word-break:break-all;user-select:all;white-space:pre-line"></p></details>
+</div>
 <section>
+  <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Passbook</h2>
   <div class="row"><input id="month" type="month" aria-label="Month"><select id="filter" aria-label="Account"></select></div>
-  <p id="totals"></p>
-  <table><thead><tr><th>Entry</th><th>Debit</th><th>Credit</th><th></th></tr></thead><tbody id="rows"></tbody></table>
-  <button id="csv">Download for Excel</button>
+  <input id="q" type="search" placeholder="Search name, bank, ref or amount">
+  <div class="cards" id="totals"></div>
+  <div id="rows"></div>
+  <button id="csv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-4l5 5 5-5M5 20h14"/></svg> Download for Excel</button>
 </section>
-<details><summary>Phone setup for auto entry</summary><p id="setup" style="word-break:break-all;user-select:all;white-space:pre-line"></p></details>
+</div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
@@ -76,7 +99,7 @@ async function autoAdd(snap){
       if(!(p.amount>0&&p.type&&p.acct)){pending.push(d);continue}
       p.date=p.date||new Date().toLocaleDateString('en-CA');
       const doc=col.doc(makeKey(p));
-      if(!(await doc.get()).exists) await doc.set(p);
+      if(!(await doc.get()).exists) await doc.set({...p,added:Date.now()});
       await d.ref.delete();
     }catch(e){pending.push(d)}
   }
@@ -157,29 +180,42 @@ $('save').onclick=async()=>{
   try{
     const doc=col.doc(key);
     if((await doc.get()).exists && !confirm('This looks like an entry you already saved. Replace it?')) return;
-    await doc.set(x); if(reviewing){await reviewing.delete();reviewing=null}
+    await doc.set({...x,added:Date.now()}); if(reviewing){await reviewing.delete();reviewing=null}
     $('form').hidden=true; $('sms').value=''; say('Entry saved.');
   }catch(e){say('Not saved. Check your internet and Firebase rules.')}
   finally{$('save').disabled=false}
 };
 
+const rs=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+const stat=(label,value,cls,sub)=>{const d=el('div','stat');d.append(el('small','',label),el('b',cls,value));if(sub)d.append(el('small','',sub));return d};
+const icon=path=>{const n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('class','i');p.setAttribute('d',path);v.append(p);return v};
 function render(){
-  const accts=[...new Set(all.map(x=>x.acct).filter(Boolean))], a=$('filter').value;
+  const accts=[...new Set(all.map(x=>x.acct).filter(Boolean))], a=$('filter').value, q=$('q').value.trim().toLowerCase();
   $('filter').replaceChildren(new Option('All accounts',''),...accts.map(v=>new Option('A/c '+v,v)));
   $('filter').value=a;
-  shown=all.filter(x=>x.date.startsWith($('month').value)&&(!a||x.acct===a));
-  const sum=t=>shown.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0).toFixed(2);
-  $('totals').textContent=`In ₹${sum('cr')}, out ₹${sum('dr')}`;
-  $('rows').replaceChildren(...shown.map(x=>{
-    const tr=document.createElement('tr');
-    [`${x.date} ${x.bank} ${x.acct}\n${x.note}`,x.type==='dr'?x.amount.toFixed(2):'',x.type==='cr'?x.amount.toFixed(2):''].forEach((v,i)=>{
-      const td=tr.insertCell(); td.textContent=v; td.style.whiteSpace=i?'':'pre-line'; td.className=['','dr','cr'][i];
-    });
-    const b=document.createElement('button'); b.textContent='×'; b.ariaLabel='Delete entry';
-    b.onclick=()=>confirm('Delete this entry?')&&col.doc(x.id).delete().catch(()=>say('Could not delete.'));
-    tr.insertCell().append(b); return tr;
+  const sorted=[...all].sort((x,y)=>y.date.localeCompare(x.date)||(y.added||0)-(x.added||0));
+  $('balances').replaceChildren(...accts.map(v=>{
+    const x=sorted.find(e=>e.acct===v&&e.bal!==''&&e.bal!==undefined), bank=(sorted.find(e=>e.acct===v&&e.bank)||{}).bank;
+    return stat(`${bank||'Bank'} • ${v}`,x?rs(x.bal):'No balance','',x?'as of '+x.date:'');
   }));
+  shown=sorted.filter(x=>x.date.startsWith($('month').value)&&(!a||x.acct===a)&&(!q||[x.note,x.bank,x.ref,x.amount,x.acct].join(' ').toLowerCase().includes(q)));
+  const sum=t=>shown.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0), cr=sum('cr'), dr=sum('dr');
+  $('totals').replaceChildren(stat('Money in',rs(cr),'cr'),stat('Money out',rs(dr),'dr'),stat('Net',rs(cr-dr),cr<dr?'dr':'cr',shown.length+' entries'));
+  let day='';
+  const list=shown.flatMap(x=>{
+    const out=x.type==='dr', row=el('div','tx'), badge=el('span','badge '+x.type), mid=el('div');
+    badge.append(icon(out?'M12 20V5m-6 6l6-6 6 6':'M12 4v15m-6-6l6 6 6-6'));
+    mid.append(el('b','',x.note||(out?'Debit':'Credit')),el('small','',[x.bank,x.acct&&'A/c '+x.acct,x.ref&&'Ref '+x.ref].filter(Boolean).join(' • ')));
+    const del=el('button','','✕'); del.setAttribute('aria-label','Delete entry');
+    del.onclick=()=>confirm('Delete this entry?')&&col.doc(x.id).delete().catch(()=>say('Could not delete.'));
+    row.append(badge,mid,el('b',x.type,(out?'−':'+')+rs(x.amount)),del);
+    if(x.date===day) return [row];
+    day=x.date; return [el('div','day',new Date(day+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),row];
+  });
+  $('rows').replaceChildren(...(list.length?list:[el('p','','No entries for this month.')]));
 }
+$('q').oninput=render;
 $('month').value=new Date().toLocaleDateString('en-CA').slice(0,7);
 $('month').onchange=$('filter').onchange=render;
 $('csv').onclick=()=>{
