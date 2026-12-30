@@ -37,6 +37,13 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 @keyframes pop{from{transform:scale(.4);opacity:0}}
 @keyframes bye{to{opacity:0;visibility:hidden}}
 @media(prefers-reduced-motion:reduce){#splash .i{animation:none}}
+.stat[role=button]{cursor:pointer;border-color:var(--a2)}
+#ledger{position:fixed;inset:0;z-index:50;overflow:auto;background:var(--bg);padding:56px 12px 24px}
+#ledger>div{max-width:800px;margin:auto}
+#ledger table{width:100%;border-collapse:collapse;background:var(--card);font-size:13px;font-variant-numeric:tabular-nums}
+#ledger th,#ledger td{border:1px solid var(--line);padding:6px 4px;text-align:right;vertical-align:top;overflow-wrap:anywhere}
+#ledger th:nth-child(-n+2),#ledger td:nth-child(-n+2){text-align:left}
+#ledger tfoot td{font-weight:700}
 </style>
 </head>
 <body>
@@ -44,6 +51,13 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 <header><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6H3zm2 2v6m4-6v6m6-6v6m4-6v6M3 20h18"/></svg><div><h1>Bank Ledger</h1><small>Your SMS passbook</small></div></header>
 <button id="login">Sign in with Google</button>
 <p id="msg" role="status"></p>
+<div id="ledger" hidden><div>
+<button id="lclose">← Back</button>
+<h2 id="ltitle"></h2><p id="lperiod"></p>
+<table><thead><tr><th>Date</th><th>Particulars</th><th>Debit</th><th>Credit</th></tr></thead><tbody id="lbody"></tbody><tfoot id="lfoot"></tfoot></table>
+<div class="row"><button id="lpdf">Save PDF</button><button id="lwa" class="file">Send to WhatsApp</button></div>
+<p id="lmsg" role="status"></p>
+</div></div>
 <main id="app" hidden>
 <div id="inbox" hidden></div>
 <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l12-3v3M16 13h2"/></svg>Account balances</h2>
@@ -81,6 +95,8 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
@@ -197,7 +213,11 @@ function render(){
   const sorted=[...all].sort((x,y)=>y.date.localeCompare(x.date)||(y.added||0)-(x.added||0));
   $('balances').replaceChildren(...accts.map(v=>{
     const x=sorted.find(e=>e.acct===v&&e.bal!==''&&e.bal!==undefined), bank=(sorted.find(e=>e.acct===v&&e.bank)||{}).bank;
-    return stat(`${bank||'Bank'} • ${v}`,x?rs(x.bal):'No balance','',x?'as of '+x.date:'');
+    const card=stat(`${bank||'Bank'} • ${v}`,x?rs(x.bal):'No balance','',(x?'as of '+x.date+' • ':'')+'View ledger ›');
+    card.setAttribute('role','button'); card.tabIndex=0;
+    card.onclick=()=>openLedger(v,bank||'Bank');
+    card.onkeydown=e=>{if(e.key==='Enter')card.onclick()};
+    return card;
   }));
   shown=sorted.filter(x=>x.date.startsWith($('month').value)&&(!a||x.acct===a)&&(!q||[x.note,x.bank,x.ref,x.amount,x.acct].join(' ').toLowerCase().includes(q)));
   const sum=t=>shown.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0), cr=sum('cr'), dr=sum('dr');
@@ -216,6 +236,44 @@ function render(){
   $('rows').replaceChildren(...(list.length?list:[el('p','','No entries for this month.')]));
 }
 $('q').oninput=render;
+let led=null;
+function openLedger(acct,bank){
+  const now=new Date(), y=now.getMonth()>=3?now.getFullYear():now.getFullYear()-1;
+  const from=y+'-04-01', to=(y+1)+'-03-31';
+  const items=all.filter(x=>x.acct===acct&&x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||(a.added||0)-(b.added||0));
+  const num=n=>Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const day=d=>d.split('-').reverse().join('-');
+  const sum=t=>items.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0), dr=sum('dr'), cr=sum('cr');
+  led={
+    title:`${bank} A/c ${acct}`, file:`ledger-${acct}-FY${y}.pdf`,
+    period:`FY ${y}-${String(y+1).slice(2)} (${day(from)} to ${day(to)})`,
+    rows:items.map(x=>[day(x.date),x.note||x.ref||'',x.type==='dr'?num(x.amount):'',x.type==='cr'?num(x.amount):'']),
+    foot:[['','Total',num(dr),num(cr)],['','Net (credit - debit)','',num(cr-dr)]]
+  };
+  const tr=r=>{const t=document.createElement('tr');r.forEach(v=>t.append(el('td','',v)));return t};
+  $('ltitle').textContent=led.title; $('lperiod').textContent=led.period; $('lmsg').textContent='';
+  $('lbody').replaceChildren(...led.rows.map(tr)); $('lfoot').replaceChildren(...led.foot.map(tr));
+  $('ledger').hidden=false; $('ledger').scrollTop=0;
+}
+function makePDF(){
+  const d=new jspdf.jsPDF();
+  d.setFontSize(14); d.text(led.title,14,16); d.setFontSize(10); d.text(led.period+' - amounts in Rs',14,23);
+  d.autoTable({startY:28,head:[['Date','Particulars','Debit','Credit']],body:led.rows,foot:led.foot,showFoot:'lastPage',columnStyles:{2:{halign:'right'},3:{halign:'right'}}});
+  return d;
+}
+$('lclose').onclick=()=>$('ledger').hidden=true;
+$('lpdf').onclick=()=>{try{makePDF().save(led.file)}catch(e){$('lmsg').textContent='PDF could not be made. Check your internet and refresh.'}};
+$('lwa').onclick=async()=>{
+  try{
+    const file=new File([makePDF().output('blob')],led.file,{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:led.title});return}
+  }catch(e){if(e.name==='AbortError')return}
+  const lines=led.rows.slice(-30).map(r=>`${r[0]} ${r[1]} ${r[2]?'Dr '+r[2]:'Cr '+r[3]}`);
+  const text=[led.title,led.period,...(led.rows.length>30?['(last 30 entries)']:[]),...lines,'Total debit: '+led.foot[0][2],'Total credit: '+led.foot[0][3]].join('\n');
+  $('lmsg').textContent='PDF sharing is not available here, so the ledger is being sent as text.';
+  location.href='https://wa.me/?text='+encodeURIComponent(text);
+};
+
 $('month').value=new Date().toLocaleDateString('en-CA').slice(0,7);
 $('month').onchange=$('filter').onchange=render;
 $('csv').onclick=()=>{
