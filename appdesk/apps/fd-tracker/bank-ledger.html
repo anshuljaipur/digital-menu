@@ -34,6 +34,7 @@ input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-h
   <textarea id="sms" rows="4" placeholder="Or paste one bank SMS here"></textarea>
   <button id="read">Read SMS</button>
 </section>
+<section id="inbox" hidden></section>
 <section id="form" hidden>
   <input id="date" type="date" aria-label="Date">
   <div class="row">
@@ -51,6 +52,7 @@ input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-h
   <table><thead><tr><th>Entry</th><th>Debit</th><th>Credit</th><th></th></tr></thead><tbody id="rows"></tbody></table>
   <button id="csv">Download for Excel</button>
 </section>
+<details><summary>Phone setup for auto entry</summary><p id="setup" style="word-break:break-all;user-select:all;white-space:pre-line"></p></details>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
@@ -60,7 +62,35 @@ input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-h
 <script>
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 const fields=['date','type','amount','bank','acct','note','ref','bal'];
-let col, all=[], shown=[], stop;
+let col, all=[], shown=[], stop, stopIn, reviewing=null, project, apiKey;
+const makeKey=x=>[x.date,x.type,x.amount,x.acct,x.ref||x.bal||x.note].join('_').replace(/[\/\s]/g,'-');
+const isOTP=t=>/(otp|one.?time password)\s*(is|:)|is your (otp|one.?time)|\d{4,8} is (the|your) otp/i.test(t);
+
+async function autoAdd(snap){
+  const pending=[];
+  for(const d of snap.docs){
+    const text=String(d.data().text||'');
+    try{
+      if(isOTP(text)){await d.ref.delete();continue}
+      const p=parseSMS(text);
+      if(!(p.amount>0&&p.type&&p.acct)){pending.push(d);continue}
+      p.date=p.date||new Date().toLocaleDateString('en-CA');
+      const doc=col.doc(makeKey(p));
+      if(!(await doc.get()).exists) await doc.set(p);
+      await d.ref.delete();
+    }catch(e){pending.push(d)}
+  }
+  const box=$('inbox'); box.hidden=!pending.length;
+  box.replaceChildren(...pending.map(d=>{
+    const div=document.createElement('div'), p=document.createElement('p');
+    p.textContent=d.data().text;
+    const r=document.createElement('button'); r.textContent='Review';
+    r.onclick=()=>{review(String(d.data().text));reviewing=d.ref;$('form').scrollIntoView()};
+    const x=document.createElement('button'); x.textContent='Discard';
+    x.onclick=()=>d.ref.delete();
+    div.append(p,r,x); return div;
+  }));
+}
 
 function parseSMS(text){
   let t=text.replace(/\s+/g,' ').trim();
@@ -83,13 +113,14 @@ function parseSMS(text){
     date, type:d<c?'dr':c<d?'cr':'', amount:num(amt&&amt[1]), bal,
     acct:(t.match(/(?:a\/c|acct|account|card)\D{0,15}?(\d{3,})/i)||[])[1]?.slice(-4)||'',
     bank:(t.match(/\b(SBI|HDFC|ICICI|Axis|PNB|BOB|Baroda|Kotak|Canara|IDFC|IndusInd|Union Bank|IPPB|POSB|Yes Bank|AU Bank)\b/i)||[])[1]||'',
-    ref:(t.match(/(?:ref|utr|rrn|txn)(?:\s*(?:no|id|number))?[\s.:#-]*([A-Z]*\d{6,})/i)||[])[1]||'',
-    note:(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||t.match(/\bby\s+((?!rs\b)[a-z][a-z ]{2,30}?(?:a\/c\s*\*?\d+)?)(?=\s+(?:avl|bal|ref)\b|[.,;(]|$)/i)||[])[1]||''
+    ref:(t.match(/\b(?:ref|utr|rrn|txn)\b.{0,25}?\b([A-Z]{0,6}\d{6,})/i)||[])[1]||'',
+    note:(t.match(/\d{9,}\s*-\s*([A-Za-z][A-Za-z0-9 &]{2,30}?)(?=\s*(?:\.|$|bal\b))/i)||[])[1]||(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||t.match(/\bby\s+((?!rs\b)[a-z][a-z ]{2,30}?(?:a\/c\s*\*?\d+)?)(?=\s+(?:avl|bal|ref)\b|[.,;(]|$)/i)||[])[1]||''
   };
 }
 
 function review(text){
-  if(/(otp|one.?time password)\s*(is|:)|is your (otp|one.?time)|\d{4,8} is (the|your) otp/i.test(text)) return say('This is an OTP message, so it was not read.');
+  reviewing=null;
+  if(isOTP(text)) return say('This is an OTP message, so it was not read.');
   const p=parseSMS(text);
   fields.forEach(f=>$(f).value=p[f]??'');
   $('form').hidden=false;
@@ -120,12 +151,12 @@ $('save').onclick=async()=>{
   const x=Object.fromEntries(fields.map(f=>[f,$(f).value.trim()]));
   x.amount=+x.amount; x.bal=x.bal===''?'':+x.bal;
   if(!x.date||!x.type||!(x.amount>0)) return say('Fill in date, debit or credit, and amount.');
-  const key=[x.date,x.type,x.amount,x.acct,x.ref||x.bal||x.note].join('_').replace(/[\/\s]/g,'-');
+  const key=makeKey(x);
   $('save').disabled=true;
   try{
     const doc=col.doc(key);
     if((await doc.get()).exists && !confirm('This looks like an entry you already saved. Replace it?')) return;
-    await doc.set(x);
+    await doc.set(x); if(reviewing){await reviewing.delete();reviewing=null}
     $('form').hidden=true; $('sms').value=''; say('Entry saved.');
   }catch(e){say('Not saved. Check your internet and Firebase rules.')}
   finally{$('save').disabled=false}
@@ -178,13 +209,16 @@ $('login').disabled=true;
 loadConfig().then(cfg=>{
   if(!cfg) return;
   $('login').disabled=false;
+  project=cfg.projectId; apiKey=cfg.apiKey;
   if(!firebase.apps.length) firebase.initializeApp(cfg);
   const auth=firebase.auth();
   $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>say('Sign-in failed. Try again.'));
   auth.onAuthStateChanged(u=>{
-    $('login').hidden=!!u; $('app').hidden=!u; stop&&stop();
+    $('login').hidden=!!u; $('app').hidden=!u; stop&&stop(); stopIn&&stopIn();
     if(!u)return;
     col=firebase.firestore().collection('users').doc(u.uid).collection('bankTxns');
+    $('setup').textContent=`Your user ID:\n${u.uid}\n\nSend URL (POST):\nhttps://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/users/${u.uid}/smsInbox?key=${apiKey}`;
+    stopIn=firebase.firestore().collection('users').doc(u.uid).collection('smsInbox').onSnapshot(autoAdd,()=>say('Auto entry is off until the smsInbox rule is added.'));
     stop=col.orderBy('date','desc').onSnapshot(s=>{all=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>say('Could not load. Check Firebase rules.'));
   });
 });
