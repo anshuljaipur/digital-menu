@@ -55,6 +55,16 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 .tx .logo{display:inline-grid;width:24px;height:24px;font-size:9px;vertical-align:middle;margin-right:6px}
 .tx .logo img{padding:2px}
 #ledger tr.gap td{background:#ffe082;color:#782800;font-weight:700}
+#balances{display:block}
+.acgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+@media(min-width:760px){.acgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:340px){.acgrid{grid-template-columns:1fr}.row{flex-wrap:wrap}}
+summary{cursor:pointer;font-weight:700;overflow-wrap:anywhere}summary small{display:block;color:var(--mute);font-weight:400}
+details details{box-shadow:none;margin:8px 0 0;padding:10px}
+#balances .stat button{min-height:34px;padding:4px;font-size:12px}
+#acform{position:fixed;inset:0;z-index:60;overflow:auto;background:var(--bg);padding:56px 14px 24px}
+#acform>div{max-width:520px;margin:auto}#acform label{display:block;margin-top:10px;font-size:13px;color:var(--mute)}
+#ledger>div{overflow-x:auto}
 </style>
 </head>
 <body>
@@ -69,10 +79,15 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 <div class="row"><button id="lpdf">Save PDF</button><button id="lwa" class="file">Send to WhatsApp</button></div>
 <p id="lmsg" role="status"></p>
 </div></div>
+<div id="acform" hidden><div><h2>Account details</h2>
+<label>A/c last 4 digits<input id="ac_acct" inputmode="numeric" maxlength="4"></label>
+<label>Account type<select id="ac_type"><option>Savings</option><option>Current</option><option>FD</option><option>RD</option><option>Other</option></select></label>
+<label data-t="">Account holder<input id="ac_holder" type="text"></label><label data-t="">Bank name<input id="ac_bankname" type="text"></label><label data-t="">Branch<input id="ac_branch" type="text"></label><label data-t="">IFSC<input id="ac_ifsc" type="text"></label><label data-t="">Nominee<input id="ac_nominee" type="text"></label><label data-t="Savings Current">Minimum balance<input id="ac_minbal" type="number" step="0.01"></label><label data-t="Current">Business name<input id="ac_business" type="text"></label><label data-t="FD">Deposit amount<input id="ac_principal" type="number" step="0.01"></label><label data-t="RD">Monthly instalment<input id="ac_instalment" type="number" step="0.01"></label><label data-t="FD RD Savings">Interest rate % a year<input id="ac_rate" type="number" step="0.01"></label><label data-t="FD RD">Opening date<input id="ac_opened" type="date"></label><label data-t="FD RD">Maturity date<input id="ac_maturity" type="date"></label><label data-t="FD RD">Maturity amount<input id="ac_mvalue" type="number" step="0.01"></label><button id="acsave">Save details</button><button id="acclose">Cancel</button><p id="acmsg" role="status"></p></div></div>
 <main id="app" hidden>
 <div id="inbox" hidden></div>
 <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l12-3v3M16 13h2"/></svg>Account balances</h2>
-<div class="cards" id="balances"></div>
+<button id="acadd">+ Add account</button>
+<div id="balances"></div>
 <div class="grid">
 <div>
 <section>
@@ -95,7 +110,7 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 </div>
 <section>
   <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Passbook</h2>
-  <div class="row"><input id="month" type="month" aria-label="Month"><select id="filter" aria-label="Account"></select></div>
+  <div class="row"><input id="month" type="month" hidden><select id="filter" aria-label="Account"></select></div>
   <input id="q" type="search" placeholder="Search name, bank, ref or amount">
   <div class="cards" id="totals"></div>
   <div id="rows"></div>
@@ -268,17 +283,56 @@ function logo(bank){
   };
   attempt(0); return box;
 }
+let meta={}, accCol, stopAcc;
+const opened={};
+function fold(key,title,sub,def){
+  const d=el('details'), sm=el('summary','',title); sm.append(el('small','',sub)); d.append(sm);
+  d.open=key in opened?opened[key]:def;
+  sm.onclick=()=>{opened[key]=!d.open}; return d;
+}
+function typeOf(v){
+  if(meta[v]?.type) return meta[v].type;
+  const mine=all.filter(x=>x.acct===v);
+  if(mine.some(x=>x.note==='RD opened')) return 'RD';
+  if(mine.some(x=>x.note==='FD opened'||x.note==='TDS on interest')) return 'FD';
+  return 'Type not set';
+}
+function renderGroups(accts,cards,sorted){
+  $('balances').replaceChildren(...['Savings','Current','FD','RD','Other','Type not set'].map(type=>{
+    const idx=accts.map((v,i)=>i).filter(i=>typeOf(accts[i])===type); if(!idx.length) return '';
+    const total=idx.reduce((s,i)=>{const n=parseFloat(cards[i].querySelector('b').textContent.replace(/[₹,]/g,''));return s+(n||0)},0);
+    const d=fold('t'+type,type,`${idx.length} account(s) • Known total ${rs(total)}`,type==='Savings'||type==='Type not set');
+    const g=el('div','acgrid'); g.append(...idx.map(i=>cards[i])); d.append(g); return d;
+  }));
+}
+const acKeys=[...document.querySelectorAll('#acform input,#acform select')].map(e=>e.id.slice(3));
+function showFields(){document.querySelectorAll('#acform label[data-t]').forEach(l=>l.hidden=!!l.dataset.t&&!l.dataset.t.split(' ').includes($('ac_type').value))}
+function editAccount(v){
+  const m=meta[v]||{}, t=typeOf(v);
+  acKeys.forEach(k=>$('ac_'+k).value=m[k]??'');
+  $('ac_acct').value=v; $('ac_acct').readOnly=!!v; $('ac_type').value=t==='Type not set'?'Savings':t;
+  showFields(); $('acmsg').textContent=''; $('acform').hidden=false; $('acform').scrollTop=0;
+}
+$('ac_type').onchange=showFields;
+$('acadd').onclick=()=>editAccount('');
+$('acclose').onclick=()=>$('acform').hidden=true;
+$('acsave').onclick=async()=>{
+  const m=Object.fromEntries(acKeys.map(k=>[k,$('ac_'+k).value.trim()]));
+  if(!/^\d{4}$/.test(m.acct)) return $('acmsg').textContent='Enter the last 4 digits of the account.';
+  try{await accCol.doc(m.acct).set(m); $('acform').hidden=true}
+  catch(e){$('acmsg').textContent='Not saved. Add the accounts rule in Firebase.'}
+};
 function render(){
-  const accts=[...new Set(all.map(x=>x.acct).filter(Boolean))], a=$('filter').value, q=$('q').value.trim().toLowerCase();
+  const accts=[...new Set([...all.map(x=>x.acct),...Object.keys(meta)].filter(Boolean))], a=$('filter').value, q=$('q').value.trim().toLowerCase();
   $('filter').replaceChildren(new Option('All accounts',''),...accts.map(v=>new Option('A/c '+v,v)));
   $('filter').value=a;
   const sorted=[...all].sort((x,y)=>y.date.localeCompare(x.date)||(y.added||0)-(x.added||0));
-  const bankOf=v=>(all.find(e=>e.acct===v&&e.bank)||{}).bank||'Bank';
+  const bankOf=v=>meta[v]?.bankname||(all.find(e=>e.acct===v&&e.bank)||{}).bank||'Bank';
   accts.sort((x,y)=>bankOf(x).localeCompare(bankOf(y))||x.localeCompare(y,undefined,{numeric:true}));
   $('filter').replaceChildren(new Option('All accounts',''),...accts.map(v=>new Option(bankOf(v)+' '+v,v)));
   $('filter').value=a;
-  $('balances').replaceChildren(...accts.map(v=>{
-    const x=sorted.find(e=>e.acct===v&&e.bal!==''&&e.bal!==undefined), bank=(sorted.find(e=>e.acct===v&&e.bank)||{}).bank;
+  const cards=accts.map(v=>{
+    const x=sorted.find(e=>e.acct===v&&e.bal!==''&&e.bal!==undefined), bank=bankOf(v);
     const card=stat(`${bank||'Bank'} • ${v}`,x?rs(x.bal):'No balance','',(x?'as of '+x.date+' • ':'')+'View ledger ›');
     const head=el('div','head'); head.append(logo(bank),el('span','',bank||'Bank'));
     card.firstChild.replaceWith(head); head.after(el('span','acno','••'+v));
@@ -287,8 +341,13 @@ function render(){
     card.setAttribute('role','button'); card.tabIndex=0;
     card.onclick=()=>openLedger(v,bank||'Bank');
     card.onkeydown=e=>{if(e.key==='Enter')card.onclick()};
-    return card;
-  }));
+    const m=meta[v]||{};
+    const info=[m.holder,m.principal&&'Deposit '+rs(m.principal),m.instalment&&'Monthly '+rs(m.instalment),m.rate&&m.rate+'% a year',m.maturity&&'Matures '+m.maturity].filter(Boolean).join(' • ');
+    if(info) card.append(el('small','',info));
+    const b=el('button','',meta[v]?'Edit details':'Add details'); b.onclick=e=>{e.stopPropagation();editAccount(v)}; b.onkeydown=e=>e.stopPropagation();
+    card.append(b); return card;
+  });
+  renderGroups(accts,cards,sorted);
   shown=sorted.filter(x=>x.date.startsWith($('month').value)&&(!a||x.acct===a)&&(!q||[x.note,x.bank,x.ref,x.amount,x.acct].join(' ').toLowerCase().includes(q)));
   const sum=t=>shown.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0), cr=sum('cr'), dr=sum('dr');
   $('totals').replaceChildren(stat('Money in',rs(cr),'cr'),stat('Money out',rs(dr),'dr'),stat('Net',rs(cr-dr),cr<dr?'dr':'cr',shown.length+' entries'));
@@ -303,10 +362,16 @@ function render(){
     const ed=el('button','','✎'); ed.setAttribute('aria-label','Edit entry'); ed.onclick=()=>editEntry(x);
     if(lg) mid.prepend(lg);
     row.append(badge,mid,el('b',x.type,(x.type==='open'?'':out?'−':'+')+(x.amount?rs(x.amount):'')),ed,del);
+    row.dataset.m=x.date.slice(0,7);
     if(x.date===day) return [row];
-    day=x.date; return [el('div','day',new Date(day+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),row];
+    day=x.date; const h=el('div','day',new Date(day+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})); h.dataset.m=row.dataset.m; return [h,row];
   });
-  $('rows').replaceChildren(...(list.length?list:[el('p','','No entries for this month.')]));
+  const months=[...new Set(shown.map(x=>x.date.slice(0,7)))];
+  $('rows').replaceChildren(...(months.length?months.map((m,i)=>{
+    const t=k=>shown.filter(x=>x.date.startsWith(m)&&x.type===k).reduce((s,x)=>s+x.amount,0);
+    const d=fold('m'+m,new Date(m+'-01T00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'}),`In ${rs(t('cr'))} • Out ${rs(t('dr'))}`,i===0||!!q);
+    d.append(...list.filter(n=>n.dataset.m===m)); return d;
+  }):[el('p','','No entries found.')]));
 }
 $('q').oninput=render;
 $('cancel').onclick=()=>{stopEdit(); $('form').hidden=true; say('')};
@@ -349,6 +414,9 @@ function openLedger(acct,bank){
   const tr=r=>{const t=document.createElement('tr'); if(r[1].startsWith('MISSING')) t.className='gap';r.forEach(v=>t.append(el('td','',v)));return t};
   $('ltitle').textContent=led.title; $('lperiod').textContent=led.period; $('lmsg').textContent=led.note;
   $('lbody').replaceChildren(...led.rows.map(tr)); $('lfoot').replaceChildren(...led.foot.map(tr));
+  const m=meta[acct]||{};
+  const more=[typeOf(acct),m.holder,m.branch,m.ifsc,m.nominee&&'Nominee '+m.nominee,m.rate&&m.rate+'%',m.maturity&&'Matures '+m.maturity].filter(Boolean).join(' • ');
+  $('lperiod').textContent=led.period+' • '+more;
   $('ledger').hidden=false; $('ledger').scrollTop=0;
 }
 function makePDF(){
@@ -371,7 +439,6 @@ $('lwa').onclick=async()=>{
   location.href='https://wa.me/?text='+encodeURIComponent(text);
 };
 
-$('month').value=new Date().toLocaleDateString('en-CA').slice(0,7);
 $('month').onchange=$('filter').onchange=render;
 $('csv').onclick=()=>{
   const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
@@ -406,11 +473,13 @@ loadConfig().then(cfg=>{
   const auth=firebase.auth();
   $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>say('Sign-in failed. Try again.'));
   auth.onAuthStateChanged(u=>{
-    $('login').hidden=!!u; $('app').hidden=!u; stop&&stop(); stopIn&&stopIn();
+    $('login').hidden=!!u; $('app').hidden=!u; stop&&stop(); stopIn&&stopIn(); stopAcc&&stopAcc(); meta={};
     if(!u)return;
     col=firebase.firestore().collection('users').doc(u.uid).collection('bankTxns');
     $('setup').textContent=`Your user ID:\n${u.uid}\n\nSend URL (POST):\nhttps://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/users/${u.uid}/smsInbox?key=${apiKey}`;
     stopIn=firebase.firestore().collection('users').doc(u.uid).collection('smsInbox').onSnapshot(autoAdd,()=>say('Auto entry is off until the smsInbox rule is added.'));
+    accCol=firebase.firestore().collection('users').doc(u.uid).collection('accounts');
+    stopAcc=accCol.onSnapshot(q=>{meta=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));render()},()=>say('Account details need the accounts rule in Firebase.'));
     stop=col.orderBy('date','desc').onSnapshot(s=>{all=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>say('Could not load. Check Firebase rules.'));
   });
 });
