@@ -281,14 +281,14 @@ let led=null;
 function openLedger(acct,bank){
   const now=new Date(), y=now.getMonth()>=3?now.getFullYear():now.getFullYear()-1;
   const from=y+'-04-01', to=(y+1)+'-03-31';
-  const items=all.filter(x=>x.acct===acct&&x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||(a.added||0)-(b.added||0));
+  const items=all.filter(x=>x.acct===acct&&x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||(b.type==='open')-(a.type==='open')||(a.added||0)-(b.added||0));
   const num=n=>Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const day=d=>d.split('-').reverse().join('-');
-  const sum=t=>items.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0), dr=sum('dr'), cr=sum('cr');
+  const sum=t=>items.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0), dr=sum('dr'), cr=sum('cr')+sum('open');
   let run=null;
   const bals=items.map(x=>{
     if(x.bal!==''&&x.bal!==undefined){run=+x.bal;return num(run)}
-    if(x.type==='open'){return ''}
+    if(x.type==='open'){if(!x.amount)return ''; run=x.amount; return num(run)}
     if(run===null)return '';
     run+=x.type==='cr'?x.amount:-x.amount; return num(run)+'*';
   });
@@ -296,7 +296,7 @@ function openLedger(acct,bank){
     note:bals.some(b=>b.endsWith('*'))?'* Balance calculated by the app, not taken from the SMS.':'',
     title:`${bank} A/c ${acct}`, file:`ledger-${acct}-FY${y}.pdf`,
     period:`FY ${y}-${String(y+1).slice(2)} (${day(from)} to ${day(to)})`,
-    rows:items.map((x,i)=>[day(x.date),x.type==='open'?(x.note||'Account opened')+(x.amount?' Rs '+num(x.amount):''):x.note||x.ref||'',x.type==='dr'?num(x.amount):'',x.type==='cr'?num(x.amount):'',bals[i]]),
+    rows:items.map((x,i)=>[day(x.date),x.type==='open'?x.note||'Account opened':x.note||x.ref||'',x.type==='dr'?num(x.amount):'',x.type==='cr'||(x.type==='open'&&x.amount)?num(x.amount):'',bals[i]]),
     foot:[['','Total',num(dr),num(cr),''],['','Net (credit - debit)','',num(cr-dr),'']]
   };
   const tr=r=>{const t=document.createElement('tr');r.forEach(v=>t.append(el('td','',v)));return t};
