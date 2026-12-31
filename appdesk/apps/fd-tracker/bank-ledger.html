@@ -78,6 +78,7 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
   <input id="note" placeholder="Note (paid to / received from)">
   <div class="row"><input id="ref" placeholder="Ref no."><input id="bal" type="number" step="0.01" placeholder="Balance"></div>
   <button id="save">Save entry</button>
+  <button id="cancel" hidden>Cancel edit</button>
 </section>
 <details><summary><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7zM11 18h2"/></svg> Phone setup for auto entry</summary><p id="setup" style="word-break:break-all;user-select:all;white-space:pre-line"></p></details>
 </div>
@@ -159,6 +160,7 @@ function parseSMS(text){
 }
 
 function review(text){
+  stopEdit();
   reviewing=null;
   if(isOTP(text)) return say('This is an OTP message, so it was not read.');
   const p=parseSMS(text);
@@ -190,6 +192,14 @@ $('photo').onchange=async e=>{
   e.target.value='';
 };
 
+let editing=null;
+function stopEdit(){editing=null; $('save').textContent='Save entry'; $('cancel').hidden=true}
+function editEntry(x){
+  editing=x; reviewing=null;
+  fields.forEach(f=>$(f).value=x[f]??'');
+  $('save').textContent='Update entry'; $('cancel').hidden=false; $('form').hidden=false;
+  say('Change the details, then tap Update entry.'); $('form').scrollIntoView({behavior:'smooth'});
+}
 $('save').onclick=async()=>{
   const x=Object.fromEntries(fields.map(f=>[f,$(f).value.trim()]));
   x.amount=+x.amount; x.bal=x.bal===''?'':+x.bal;
@@ -197,6 +207,10 @@ $('save').onclick=async()=>{
   const key=makeKey(x);
   $('save').disabled=true;
   try{
+    if(editing){
+      await col.doc(editing.id).set({...x,added:editing.added||Date.now()});
+      stopEdit(); $('form').hidden=true; say('Entry updated.'); return;
+    }
     const doc=col.doc(key);
     if((await doc.get()).exists && !confirm('This looks like an entry you already saved. Replace it?')) return;
     await doc.set({...x,added:Date.now()}); if(reviewing){await reviewing.delete();reviewing=null}
@@ -232,13 +246,15 @@ function render(){
     mid.append(el('b','',x.note||(out?'Debit':'Credit')),el('small','',[x.bank,x.acct&&'A/c '+x.acct,x.ref&&'Ref '+x.ref].filter(Boolean).join(' • ')));
     const del=el('button','','✕'); del.setAttribute('aria-label','Delete entry');
     del.onclick=()=>confirm('Delete this entry?')&&col.doc(x.id).delete().catch(()=>say('Could not delete.'));
-    row.append(badge,mid,el('b',x.type,(out?'−':'+')+rs(x.amount)),del);
+    const ed=el('button','','✎'); ed.setAttribute('aria-label','Edit entry'); ed.onclick=()=>editEntry(x);
+    row.append(badge,mid,el('b',x.type,(out?'−':'+')+rs(x.amount)),ed,del);
     if(x.date===day) return [row];
     day=x.date; return [el('div','day',new Date(day+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),row];
   });
   $('rows').replaceChildren(...(list.length?list:[el('p','','No entries for this month.')]));
 }
 $('q').oninput=render;
+$('cancel').onclick=()=>{stopEdit(); $('form').hidden=true; say('')};
 let led=null;
 function openLedger(acct,bank){
   const now=new Date(), y=now.getMonth()>=3?now.getFullYear():now.getFullYear()-1;
