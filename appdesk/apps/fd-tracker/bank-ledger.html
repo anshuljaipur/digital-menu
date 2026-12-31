@@ -115,8 +115,10 @@ async function autoAdd(snap){
       const p=parseSMS(text);
       if(!(p.amount>0&&p.type&&p.acct)){pending.push(d);continue}
       p.date=p.date||new Date().toLocaleDateString('en-CA');
-      const doc=col.doc(makeKey(p));
-      if(!(await doc.get()).exists) await doc.set({...p,added:Date.now()});
+      const {interest,...entry}=p;
+      if(interest) await addInterest(entry,interest);
+      const doc=col.doc(makeKey(entry));
+      if(!(await doc.get()).exists) await doc.set({...entry,added:Date.now()});
       await d.ref.delete();
     }catch(e){pending.push(d)}
   }
@@ -163,7 +165,17 @@ function parseSMS(text){
     out.type='open'; out.note=kind+' opened';
     out.acct=((t.match(/(?:FD|TD|RD|deposit)(?:\s*(?:a\/c|account))?(?:\s*(?:no\.?|number))?(?:\s*ending\s*(?:with|in)?)?\s*[:#-]?\s*[x*]*(\d{4,})/i)||[])[1]||out.acct).slice(-4);
   }
+  if(/\bTDS\b/i.test(t)){
+    const im=t.match(/interest\s*(?:amount\s*)?of\s*(?:Rs\.?|INR|₹)\s*[:.]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+    if(im) out.interest=num(im[1]);
+  }
   return out;
+}
+
+async function addInterest(e,amount){
+  const x={date:e.date,type:'cr',amount,bank:e.bank,acct:e.acct,note:'Interest received',ref:'',bal:''};
+  const doc=col.doc(makeKey(x));
+  if(!(await doc.get()).exists) await doc.set({...x,added:Date.now()-1});
 }
 
 function review(text){
@@ -172,11 +184,12 @@ function review(text){
   if(isOTP(text)) return say('This is an OTP message, so it was not read.');
   const p=parseSMS(text);
   fields.forEach(f=>$(f).value=p[f]??'');
+  extra=p.interest||0;
   const noDate=!p.date;
   if(noDate) $('date').value=new Date().toLocaleDateString('en-CA');
-  setTimeout(()=>{if(noDate&&p.amount) say('This SMS has no date, so today is filled in. Change it if needed, then save.'); $('form').scrollIntoView({behavior:'smooth'})},0);
+  setTimeout(()=>{if(noDate&&p.amount) say('This SMS has no date, so today is filled in. Change it if needed, then save.'+(p.interest?' Interest of Rs '+p.interest+' will also be added as a credit.':'')); $('form').scrollIntoView({behavior:'smooth'})},0);
   $('form').hidden=false;
-  say(p.amount?'Check the details, then save.':'Amount not found. Take a closer, sharper photo, or fill in the details yourself.');
+  say(p.interest?'Saving will also add interest of Rs '+p.interest+' as a credit.':p.amount?'Check the details, then save.':'Amount not found. Take a closer, sharper photo, or fill in the details yourself.');
 }
 $('read').onclick=()=>$('sms').value.trim()?review($('sms').value):say('Paste an SMS or choose a photo first.');
 async function clean(file){
@@ -199,8 +212,8 @@ $('photo').onchange=async e=>{
   e.target.value='';
 };
 
-let editing=null;
-function stopEdit(){editing=null; $('save').textContent='Save entry'; $('cancel').hidden=true}
+let editing=null, extra=0;
+function stopEdit(){editing=null; extra=0; $('save').textContent='Save entry'; $('cancel').hidden=true}
 function editEntry(x){
   editing=x; reviewing=null;
   fields.forEach(f=>$(f).value=x[f]??'');
@@ -220,7 +233,7 @@ $('save').onclick=async()=>{
     }
     const doc=col.doc(key);
     if((await doc.get()).exists && !confirm('This looks like an entry you already saved. Replace it?')) return;
-    await doc.set({...x,added:Date.now()}); if(reviewing){await reviewing.delete();reviewing=null}
+    await doc.set({...x,added:Date.now()}); if(extra){await addInterest(x,extra); extra=0} if(reviewing){await reviewing.delete();reviewing=null}
     $('form').hidden=true; $('sms').value=''; say('Entry saved.');
   }catch(e){say('Not saved. Check your internet and Firebase rules.')}
   finally{$('save').disabled=false}
