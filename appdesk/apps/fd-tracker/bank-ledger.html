@@ -73,7 +73,7 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 <section id="form" hidden>
   <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Check entry</h2>
   <input id="date" type="date" aria-label="Date">
-  <div class="row"><select id="type" aria-label="Type"><option value="">Debit or credit?</option><option value="dr">Debit (money out)</option><option value="cr">Credit (money in)</option></select><input id="amount" type="number" step="0.01" placeholder="₹ Amount"></div>
+  <div class="row"><select id="type" aria-label="Type"><option value="">Debit or credit?</option><option value="dr">Debit (money out)</option><option value="cr">Credit (money in)</option><option value="open">Account opened (FD/RD)</option></select><input id="amount" type="number" step="0.01" placeholder="₹ Amount"></div>
   <div class="row"><input id="bank" placeholder="Bank"><input id="acct" placeholder="A/c last 4" maxlength="4"></div>
   <input id="note" placeholder="Note (paid to / received from)">
   <div class="row"><input id="ref" placeholder="Ref no."><input id="bal" type="number" step="0.01" placeholder="Balance"></div>
@@ -150,13 +150,20 @@ function parseSMS(text){
     const mo=isNaN(m[2])?'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase())/3+1:+m[2];
     if(mo>=1&&mo<=12&&+m[1]<=31) date=`${m[3].length==2?'20'+m[3]:m[3]}-${String(mo).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
   }
-  return {
+  const open=/\b(FD|TD|RD|fixed deposit|term deposit|recurring deposit|deposit)\b/i.test(t)&&/\bopen(ed)?\b/i.test(t)&&!/\b(debited|credited)\b/i.test(t);
+  const kind=/\b(RD|recurring)\b/i.test(t)?'RD':'FD';
+  const out={
     date, type:d<c?'dr':c<d?'cr':'', amount:num(amt&&amt[1]), bal,
     acct:(t.match(/(?:a\/c|acct|account)\s*(?:no\.?|number)?\s*ending\s*(?:with|in)?\s*[x*]*(\d{4})\b/i)||t.match(/\b(?:X+|\*+)\s?(\d{4})\b/i)||t.match(/(?:a\/c|acct|account|card)\D{0,15}?(\d{3,})/i)||[])[1]?.slice(-4)||'',
     bank:/\bAU\s+A\/c/i.test(t)?'AU Bank':(t.match(/\b(SBI|HDFC|ICICI|Axis|PNB|BOB|Baroda|Kotak|Canara|IDFC|IndusInd|Union Bank|IPPB|POSB|Yes Bank|AU Bank)\b/i)||[])[1]||'',
     ref:upi?upi[1]:(t.match(/\b(?:ref|utr|rrn|txn)\b.{0,25}?\b([A-Z]{0,6}\d{6,})/i)||[])[1]||'',
     note:/\bTDS\b/i.test(t)?'TDS on interest':upi?upi[2]:(t.match(/\d{9,}\s*-\s*([A-Za-z][A-Za-z0-9 &]{2,30}?)(?=\s*(?:\.|$|bal\b))/i)||[])[1]||(t.match(/(?:\bto\b|\bfrom\b|\bat\b|trf to|VPA)\s+((?!a\/c|your|ac\b)[A-Za-z][\w@.\- ]{2,30}?)(?=\s+(?:on|ref|upi|via|avl)\b|[.,;(]|$)/i)||t.match(/\bby\s+((?!rs\b)[a-z][a-z ]{2,30}?(?:a\/c\s*\*?\d+)?)(?=\s+(?:avl|bal|ref)\b|[.,;(]|$)/i)||[])[1]||''
   };
+  if(open){
+    out.type='open'; out.note=kind+' opened';
+    out.acct=((t.match(/(?:FD|TD|RD|deposit)(?:\s*(?:a\/c|account))?(?:\s*(?:no\.?|number))?(?:\s*ending\s*(?:with|in)?)?\s*[:#-]?\s*[x*]*(\d{4,})/i)||[])[1]||out.acct).slice(-4);
+  }
+  return out;
 }
 
 function review(text){
@@ -203,7 +210,7 @@ function editEntry(x){
 $('save').onclick=async()=>{
   const x=Object.fromEntries(fields.map(f=>[f,$(f).value.trim()]));
   x.amount=+x.amount; x.bal=x.bal===''?'':+x.bal;
-  if(!x.date||!x.type||!(x.amount>0)) return say('Fill in date, debit or credit, and amount.');
+  if(!x.date||!x.type||(x.type!=='open'&&!(x.amount>0))) return say('Fill in date, debit or credit, and amount.');
   const key=makeKey(x);
   $('save').disabled=true;
   try{
@@ -223,14 +230,27 @@ const rs=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maxi
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const stat=(label,value,cls,sub)=>{const d=el('div','stat');d.append(el('small','',label),el('b',cls,value));if(sub)d.append(el('small','',sub));return d};
 const icon=path=>{const n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('class','i');p.setAttribute('d',path);v.append(p);return v};
+const BANKS={'au':'aubank.in','union':'unionbankofindia.co.in','sbi':'sbi.co.in','hdfc':'hdfcbank.com','icici':'icicibank.com','axis':'axisbank.com','pnb':'pnbindia.in','bob':'bankofbaroda.in','baroda':'bankofbaroda.in','kotak':'kotak.com','canara':'canarabank.com','idfc':'idfcfirstbank.com','indusind':'indusind.com','ippb':'ippbonline.com','posb':'indiapost.gov.in','yes':'yesbank.in'};
+function logo(bank){
+  const d=BANKS[String(bank||'').toLowerCase().split(' ')[0]]; if(!d) return null;
+  const i=el('img'); i.src='https://www.google.com/s2/favicons?sz=64&domain='+d; i.alt=''; i.width=i.height=24;
+  i.style.cssText='vertical-align:middle;margin-right:6px;border-radius:5px;background:#fff'; i.onerror=()=>i.remove(); return i;
+}
 function render(){
   const accts=[...new Set(all.map(x=>x.acct).filter(Boolean))], a=$('filter').value, q=$('q').value.trim().toLowerCase();
   $('filter').replaceChildren(new Option('All accounts',''),...accts.map(v=>new Option('A/c '+v,v)));
   $('filter').value=a;
   const sorted=[...all].sort((x,y)=>y.date.localeCompare(x.date)||(y.added||0)-(x.added||0));
+  const bankOf=v=>(all.find(e=>e.acct===v&&e.bank)||{}).bank||'Bank';
+  accts.sort((x,y)=>bankOf(x).localeCompare(bankOf(y))||x.localeCompare(y,undefined,{numeric:true}));
+  $('filter').replaceChildren(new Option('All accounts',''),...accts.map(v=>new Option(bankOf(v)+' '+v,v)));
+  $('filter').value=a;
   $('balances').replaceChildren(...accts.map(v=>{
     const x=sorted.find(e=>e.acct===v&&e.bal!==''&&e.bal!==undefined), bank=(sorted.find(e=>e.acct===v&&e.bank)||{}).bank;
     const card=stat(`${bank||'Bank'} • ${v}`,x?rs(x.bal):'No balance','',(x?'as of '+x.date+' • ':'')+'View ledger ›');
+    const im=logo(bank); if(im) card.firstChild.prepend(im);
+    const op=!x&&sorted.find(e=>e.acct===v&&e.type==='open');
+    if(op){card.querySelector('b').textContent=op.amount?rs(op.amount):'Opened'; card.lastChild.textContent=op.note+' '+op.date+' • View ledger ›'}
     card.setAttribute('role','button'); card.tabIndex=0;
     card.onclick=()=>openLedger(v,bank||'Bank');
     card.onkeydown=e=>{if(e.key==='Enter')card.onclick()};
@@ -243,11 +263,13 @@ function render(){
   const list=shown.flatMap(x=>{
     const out=x.type==='dr', row=el('div','tx'), badge=el('span','badge '+x.type), mid=el('div');
     badge.append(icon(out?'M12 20V5m-6 6l6-6 6 6':'M12 4v15m-6-6l6 6 6-6'));
-    mid.append(el('b','',x.note||(out?'Debit':'Credit')),el('small','',[x.bank,x.acct&&'A/c '+x.acct,x.ref&&'Ref '+x.ref].filter(Boolean).join(' • ')));
+    const lg=logo(x.bank);
+    mid.append(el('b','',x.note||(x.type==='open'?'Account opened':out?'Debit':'Credit')),el('small','',[x.bank,x.acct&&'A/c '+x.acct,x.ref&&'Ref '+x.ref].filter(Boolean).join(' • ')));
     const del=el('button','','✕'); del.setAttribute('aria-label','Delete entry');
     del.onclick=()=>confirm('Delete this entry?')&&col.doc(x.id).delete().catch(()=>say('Could not delete.'));
     const ed=el('button','','✎'); ed.setAttribute('aria-label','Edit entry'); ed.onclick=()=>editEntry(x);
-    row.append(badge,mid,el('b',x.type,(out?'−':'+')+rs(x.amount)),ed,del);
+    if(lg) mid.prepend(lg);
+    row.append(badge,mid,el('b',x.type,(x.type==='open'?'':out?'−':'+')+(x.amount?rs(x.amount):'')),ed,del);
     if(x.date===day) return [row];
     day=x.date; return [el('div','day',new Date(day+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),row];
   });
@@ -266,6 +288,7 @@ function openLedger(acct,bank){
   let run=null;
   const bals=items.map(x=>{
     if(x.bal!==''&&x.bal!==undefined){run=+x.bal;return num(run)}
+    if(x.type==='open'){return ''}
     if(run===null)return '';
     run+=x.type==='cr'?x.amount:-x.amount; return num(run)+'*';
   });
@@ -273,7 +296,7 @@ function openLedger(acct,bank){
     note:bals.some(b=>b.endsWith('*'))?'* Balance calculated by the app, not taken from the SMS.':'',
     title:`${bank} A/c ${acct}`, file:`ledger-${acct}-FY${y}.pdf`,
     period:`FY ${y}-${String(y+1).slice(2)} (${day(from)} to ${day(to)})`,
-    rows:items.map((x,i)=>[day(x.date),x.note||x.ref||'',x.type==='dr'?num(x.amount):'',x.type==='cr'?num(x.amount):'',bals[i]]),
+    rows:items.map((x,i)=>[day(x.date),x.type==='open'?(x.note||'Account opened')+(x.amount?' Rs '+num(x.amount):''):x.note||x.ref||'',x.type==='dr'?num(x.amount):'',x.type==='cr'?num(x.amount):'',bals[i]]),
     foot:[['','Total',num(dr),num(cr),''],['','Net (credit - debit)','',num(cr-dr),'']]
   };
   const tr=r=>{const t=document.createElement('tr');r.forEach(v=>t.append(el('td','',v)));return t};
@@ -295,7 +318,7 @@ $('lwa').onclick=async()=>{
     const file=new File([makePDF().output('blob')],led.file,{type:'application/pdf'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:led.title});return}
   }catch(e){if(e.name==='AbortError')return}
-  const lines=led.rows.slice(-30).map(r=>`${r[0]} ${r[1]} ${r[2]?'Dr '+r[2]:'Cr '+r[3]}${r[4]?' | Bal '+r[4]:''}`);
+  const lines=led.rows.slice(-30).map(r=>`${r[0]} ${r[1]} ${r[2]?'Dr '+r[2]:r[3]?'Cr '+r[3]:''}${r[4]?' | Bal '+r[4]:''}`);
   const text=[led.title,led.period,...(led.rows.length>30?['(last 30 entries)']:[]),...lines,'Total debit: '+led.foot[0][2],'Total credit: '+led.foot[0][3],...(led.note?[led.note]:[])].join('\n');
   $('lmsg').textContent='PDF sharing is not available here, so the ledger is being sent as text.';
   location.href='https://wa.me/?text='+encodeURIComponent(text);
