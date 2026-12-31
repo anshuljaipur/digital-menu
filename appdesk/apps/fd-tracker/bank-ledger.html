@@ -44,6 +44,16 @@ button,.file{background:var(--a);border-color:var(--a);color:#fff;display:block;
 #ledger th,#ledger td{border:1px solid var(--line);padding:6px 4px;text-align:right;vertical-align:top;overflow-wrap:anywhere}
 #ledger th:nth-child(-n+2),#ledger td:nth-child(-n+2){text-align:left}
 #ledger tfoot td{font-weight:700}
+#balances{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:760px){#balances{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#balances .stat{border-radius:16px;border-top:5px solid var(--a2);box-shadow:0 2px 8px #0001;padding:12px}
+.head{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
+.logo{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:linear-gradient(135deg,var(--a),var(--a2));color:#fff;font-size:13px}
+.logo img{width:100%;height:100%;object-fit:contain;background:#fff;padding:4px}
+.acno{display:block;margin:10px 0 6px;padding:5px 8px;border-radius:8px;background:var(--a);color:#fff;font:700 20px ui-monospace,monospace;letter-spacing:2px;text-align:center}
+#balances .stat b{display:block;font-size:clamp(15px,4.6vw,19px);white-space:nowrap}
+.tx .logo{display:inline-grid;width:24px;height:24px;font-size:9px;vertical-align:middle;margin-right:6px}
+.tx .logo img{padding:2px}
 </style>
 </head>
 <body>
@@ -245,9 +255,17 @@ const stat=(label,value,cls,sub)=>{const d=el('div','stat');d.append(el('small',
 const icon=path=>{const n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('class','i');p.setAttribute('d',path);v.append(p);return v};
 const BANKS={'au':'aubank.in','union':'unionbankofindia.co.in','sbi':'sbi.co.in','hdfc':'hdfcbank.com','icici':'icicibank.com','axis':'axisbank.com','pnb':'pnbindia.in','bob':'bankofbaroda.in','baroda':'bankofbaroda.in','kotak':'kotak.com','canara':'canarabank.com','idfc':'idfcfirstbank.com','indusind':'indusind.com','ippb':'ippbonline.com','posb':'indiapost.gov.in','yes':'yesbank.in'};
 function logo(bank){
-  const d=BANKS[String(bank||'').toLowerCase().split(' ')[0]]; if(!d) return null;
-  const i=el('img'); i.src='https://www.google.com/s2/favicons?sz=64&domain='+d; i.alt=''; i.width=i.height=24;
-  i.style.cssText='vertical-align:middle;margin-right:6px;border-radius:5px;background:#fff'; i.onerror=()=>i.remove(); return i;
+  const key=String(bank||'').toLowerCase().split(' ')[0], name=String(bank||'Bank');
+  const box=el('span','logo',name==='Union Bank'?'UB':name.split(' ')[0].slice(0,3).toUpperCase());
+  const domains=[{au:'au.bank.in',union:'unionbankofindia.bank.in'}[key],BANKS[key]].filter(Boolean);
+  const attempt=n=>{
+    if(!domains[n]) return;
+    const i=new Image(); i.alt='';
+    i.onload=()=>i.naturalWidth>16?box.replaceChildren(i):attempt(n+1);
+    i.onerror=()=>attempt(n+1);
+    i.src='https://www.google.com/s2/favicons?sz=64&domain='+domains[n];
+  };
+  attempt(0); return box;
 }
 function render(){
   const accts=[...new Set(all.map(x=>x.acct).filter(Boolean))], a=$('filter').value, q=$('q').value.trim().toLowerCase();
@@ -261,7 +279,8 @@ function render(){
   $('balances').replaceChildren(...accts.map(v=>{
     const x=sorted.find(e=>e.acct===v&&e.bal!==''&&e.bal!==undefined), bank=(sorted.find(e=>e.acct===v&&e.bank)||{}).bank;
     const card=stat(`${bank||'Bank'} • ${v}`,x?rs(x.bal):'No balance','',(x?'as of '+x.date+' • ':'')+'View ledger ›');
-    const im=logo(bank); if(im) card.firstChild.prepend(im);
+    const head=el('div','head'); head.append(logo(bank),el('span','',bank||'Bank'));
+    card.firstChild.replaceWith(head); head.after(el('span','acno','••'+v));
     const op=!x&&sorted.find(e=>e.acct===v&&e.type==='open');
     if(op){card.querySelector('b').textContent=op.amount?rs(op.amount):'Opened'; card.lastChild.textContent=op.note+' '+op.date+' • View ledger ›'}
     card.setAttribute('role','button'); card.tabIndex=0;
