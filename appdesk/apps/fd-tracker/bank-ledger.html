@@ -74,9 +74,9 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 <p id="msg" role="status"></p>
 <div id="ledger" hidden><div>
 <button id="lclose">← Back</button>
-<h2 id="ltitle"></h2><p id="lperiod"></p>
+<h2 id="ltitle"></h2><div id="lslot"></div><p id="lperiod"></p>
 <table><thead><tr><th>Date</th><th>Particulars</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody id="lbody"></tbody><tfoot id="lfoot"></tfoot></table>
-<div class="row"><button id="lpdf">Save PDF</button><button id="lwa" class="file">Send to WhatsApp</button></div>
+<div class="row"><button id="lpdf">Save PDF</button><button id="lcsv">Excel</button><button id="lwa" class="file">Send to WhatsApp</button></div>
 <p id="lmsg" role="status"></p>
 </div></div>
 <div id="acform" hidden><div><h2>Account details</h2>
@@ -110,11 +110,13 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 </div>
 <section>
   <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Passbook</h2>
-  <div class="row"><input id="month" type="month" hidden><select id="filter" aria-label="Account"></select></div>
+  <div class="row"><div id="pslot"><div id="pbox"><select id="period" aria-label="Period"><option value="fy">This financial year</option><option value="lfy">Last financial year</option><option value="tm">This month</option><option value="lm">Last month</option><option value="all">All time</option><option value="custom">Choose dates</option></select>
+<div class="row" id="pdates" hidden><input id="pfrom" type="date" aria-label="From date"><input id="pto" type="date" aria-label="To date"></div></div></div>
+  <input id="month" type="month" hidden><select id="filter" aria-label="Account"></select></div>
   <input id="q" type="search" placeholder="Search name, bank, ref or amount">
   <div class="cards" id="totals"></div>
   <div id="rows"></div>
-  <button id="csv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-4l5 5 5-5M5 20h14"/></svg> Download for Excel</button>
+  <button id="csv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-4l5 5 5-5M5 20h14"/></svg> Download Excel statement</button>
 </section>
 </div>
 </main>
@@ -124,6 +126,7 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
@@ -322,6 +325,24 @@ $('acsave').onclick=async()=>{
   try{await accCol.doc(m.acct).set(m); $('acform').hidden=true}
   catch(e){$('acmsg').textContent='Not saved. Add the accounts rule in Firebase.'}
 };
+function range(){
+  const k=$('period').value, n=new Date(), Y=n.getFullYear(), M=n.getMonth(), iso=d=>d.toLocaleDateString('en-CA');
+  if(k==='all') return {from:'0000-01-01',to:'9999-12-31',label:'AllTime',text:'All time'};
+  let from,to,label;
+  if(k==='fy'||k==='lfy'){const y=(M>=3?Y:Y-1)-(k==='lfy'?1:0); from=y+'-04-01'; to=(y+1)+'-03-31'; label=`FY${y}-${String(y+1).slice(2)}`}
+  else if(k==='tm'||k==='lm'){const m=M-(k==='lm'?1:0), d=new Date(Y,m,1); from=iso(d); to=iso(new Date(Y,m+1,0)); label=d.toLocaleDateString('en-GB',{month:'short',year:'numeric'})}
+  else{from=$('pfrom').value||'0000-01-01'; to=$('pto').value||'9999-12-31'; label=`${$('pfrom').value||'start'}_to_${$('pto').value||'today'}`}
+  const day=d=>d.split('-').reverse().join('-');
+  return {from,to,label,text:k==='custom'?label.replace(/_/g,' '):`${label} (${day(from)} to ${day(to)})`};
+}
+const bankName=v=>meta[v]?.bankname||(all.find(e=>e.acct===v&&e.bank)||{}).bank||'Bank';
+const fileName=(v,ext)=>(v?[typeOf(v)==='Type not set'?'Account':typeOf(v),bankName(v),v]:['AllTypes','AllBanks','AllAccounts']).concat(range().label).map(x=>String(x).replace(/[^A-Za-z0-9-]+/g,'-')).join('_')+ext;
+function saveCSV(rows,name){
+  const cell=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t)&&isNaN(t.replace(/,/g,'')))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));
+  a.download=name; a.click();
+}
 function render(){
   const accts=[...new Set([...all.map(x=>x.acct),...Object.keys(meta)].filter(Boolean))], a=$('filter').value, q=$('q').value.trim().toLowerCase();
   $('filter').replaceChildren(new Option('All accounts',''),...accts.map(v=>new Option('A/c '+v,v)));
@@ -348,7 +369,7 @@ function render(){
     card.append(b); return card;
   });
   renderGroups(accts,cards,sorted);
-  shown=sorted.filter(x=>x.date.startsWith($('month').value)&&(!a||x.acct===a)&&(!q||[x.note,x.bank,x.ref,x.amount,x.acct].join(' ').toLowerCase().includes(q)));
+  shown=sorted.filter(x=>x.date>=range().from&&x.date<=range().to&&(!a||x.acct===a)&&(!q||[x.note,x.bank,x.ref,x.amount,x.acct].join(' ').toLowerCase().includes(q)));
   const sum=t=>shown.filter(x=>x.type===t).reduce((s,x)=>s+x.amount,0), cr=sum('cr'), dr=sum('dr');
   $('totals').replaceChildren(stat('Money in',rs(cr),'cr'),stat('Money out',rs(dr),'dr'),stat('Net',rs(cr-dr),cr<dr?'dr':'cr',shown.length+' entries'));
   let day='';
@@ -375,10 +396,10 @@ function render(){
 }
 $('q').oninput=render;
 $('cancel').onclick=()=>{stopEdit(); $('form').hidden=true; say('')};
-let led=null;
-function openLedger(acct,bank){
-  const now=new Date(), y=now.getMonth()>=3?now.getFullYear():now.getFullYear()-1;
-  const from=y+'-04-01', to=(y+1)+'-03-31';
+let led=null, ledAcct='';
+function buildLedger(acct,bank){
+  const {from,to,label,text}=range();
+  
   const items=all.filter(x=>x.acct===acct&&x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||(b.type==='open')-(a.type==='open')||(a.added||0)-(b.added||0));
   const num=n=>Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const day=d=>d.split('-').reverse().join('-');
@@ -403,14 +424,19 @@ function openLedger(acct,bank){
   }
   led={
     note:bals.some(b=>b.endsWith('*'))?'* Balance calculated by the app, not taken from the SMS.':'',
-    title:`${bank} A/c ${acct}`, file:`ledger-${acct}-FY${y}.pdf`,
-    period:`FY ${y}-${String(y+1).slice(2)} (${day(from)} to ${day(to)})`,
+    title:`${bank} A/c ${acct}`, file:fileName(acct,'.pdf'),
+    period:text,
     rows:items.map((x,i)=>[day(x.date),x.type==='open'?x.note||'Account opened':x.note||x.ref||'',x.type==='dr'?num(x.amount):'',x.type==='cr'||(x.type==='open'&&x.amount)?num(x.amount):'',bals[i]]),
     foot:[['','Total',num(dr),num(cr),''],['','Net (credit - debit)','',num(cr-dr),'']]
   };
+  led.refs=items.map(x=>x.ref||'').flatMap((r,i)=>gaps[i]?['',r]:[r]);
   led.rows=led.rows.flatMap((r,i)=>gaps[i]?[['',gaps[i],'','',''],r]:[r]);
   const count=gaps.filter(Boolean).length;
   if(count) led.note=`${count} gap(s) found: highlighted rows show missing entries. ${led.note}`;
+  return led;
+}
+function openLedger(acct,bank){
+  ledAcct=acct; $('lslot').append($('pbox')); buildLedger(acct,bank);
   const tr=r=>{const t=document.createElement('tr'); if(r[1].startsWith('MISSING')) t.className='gap';r.forEach(v=>t.append(el('td','',v)));return t};
   $('ltitle').textContent=led.title; $('lperiod').textContent=led.period; $('lmsg').textContent=led.note;
   $('lbody').replaceChildren(...led.rows.map(tr)); $('lfoot').replaceChildren(...led.foot.map(tr));
@@ -419,6 +445,32 @@ function openLedger(acct,bank){
   $('lperiod').textContent=led.period+' • '+more;
   $('ledger').hidden=false; $('ledger').scrollTop=0;
 }
+function statementSheet(acct){
+  const m=meta[acct]||{}, bank=bankName(acct), d=buildLedger(acct,bank), type=typeOf(acct);
+  const n=v=>v?parseFloat(v.replace(/[,*]/g,'')):'';
+  const first=d.rows.find(r=>!r[1].startsWith('MISSING'));
+  const opening=first&&first[4]&&(first[2]||first[3])?n(first[4])+(n(first[2])||0)-(n(first[3])||0):'';
+  const closing=[...d.rows].reverse().find(r=>r[4]);
+  const head=[[bank],['ACCOUNT STATEMENT'],[],['Account holder',m.holder||''],['Account number','XXXX'+acct],['Account type',type==='Type not set'?'':type],['Branch',m.branch||''],['IFSC',m.ifsc||''],['Nominee',m.nominee||''],['Statement period',d.period],['Generated on',new Date().toLocaleDateString('en-GB')],[],
+    ['S.No','Date','Particulars','Ref No.','Debit (Rs)','Credit (Rs)','Balance (Rs)','Remarks']];
+  let no=0;
+  const body=d.rows.map((r,i)=>{const gap=r[1].startsWith('MISSING'); return [gap?'':++no,r[0],r[1],d.refs[i],n(r[2]),n(r[3]),n(r[4]),r[4].endsWith('*')?'Balance calculated':'']});
+  const dr=n(d.foot[0][2])||0, cr=n(d.foot[0][3])||0;
+  const end=[['','','TOTAL','',dr,cr],[],['Opening balance',opening],['Total debit',dr],['Total credit',cr],['Latest balance',closing?n(closing[4]):''],['Transactions',no],[],['Prepared from SMS alerts saved in Bank Ledger. This is not a statement issued by the bank.']];
+  const ws=XLSX.utils.aoa_to_sheet([...head,...body,...end]);
+  ws['!cols']=[16,16,38,24,14,14,16,18].map(wch=>({wch}));
+  Object.keys(ws).forEach(k=>{if(k[0]!=='!'&&ws[k].t==='n'&&/^[BEFG]/.test(k)&&!(k[0]==='B'&&ws['A'+k.slice(1)]?.v==='Transactions'))ws[k].z='#,##0.00'});
+  return {ws,name:`${bank} ${acct}`.replace(/[\\\/?*\[\]:]/g,'').slice(-31),count:no};
+}
+function downloadXLS(acct){
+  try{
+    const ids=acct?[acct]:[...new Set(all.map(x=>x.acct).filter(Boolean))], wb=XLSX.utils.book_new(), keep=led;
+    ids.map(statementSheet).filter(x=>acct||x.count).forEach(x=>XLSX.utils.book_append_sheet(wb,x.ws,x.name));
+    led=keep;
+    if(!wb.SheetNames.length) return say('No entries in this period.');
+    XLSX.writeFile(wb,fileName(acct,'.xls'),{bookType:'biff8'});
+  }catch(e){say('Excel file could not be made. Check your internet and refresh.')}
+}
 function makePDF(){
   const d=new jspdf.jsPDF();
   d.setFontSize(14); d.text(led.title,14,16); d.setFontSize(10); d.text(led.period+' - amounts in Rs',14,23);
@@ -426,7 +478,12 @@ function makePDF(){
   if(led.note) d.text(d.splitTextToSize(led.note,180),14,Math.min(d.lastAutoTable.finalY+7,290));
   return d;
 }
-$('lclose').onclick=()=>$('ledger').hidden=true;
+$('lclose').onclick=()=>{$('ledger').hidden=true; $('pslot').append($('pbox'))};
+$('period').onchange=$('pfrom').onchange=$('pto').onchange=()=>{
+  $('pdates').hidden=$('period').value!=='custom'; render();
+  if(!$('ledger').hidden) openLedger(ledAcct,bankName(ledAcct));
+};
+$('lcsv').onclick=()=>downloadXLS(ledAcct);
 $('lpdf').onclick=()=>{try{makePDF().save(led.file)}catch(e){$('lmsg').textContent='PDF could not be made. Check your internet and refresh.'}};
 $('lwa').onclick=async()=>{
   try{
@@ -440,13 +497,7 @@ $('lwa').onclick=async()=>{
 };
 
 $('month').onchange=$('filter').onchange=render;
-$('csv').onclick=()=>{
-  const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const csv=[fields,...shown.map(x=>fields.map(f=>x[f]))].map(r=>r.map(cell).join(',')).join('\n');
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
-  a.download='bank-ledger.csv'; a.click();
-};
+$('csv').onclick=()=>downloadXLS($('filter').value);
 
 async function loadConfig(){
   for(const path of ['../../firebase-config.js','../firebase-config.js']){
