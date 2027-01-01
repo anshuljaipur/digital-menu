@@ -121,6 +121,7 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
   <input id="q" type="search" placeholder="Search name, bank, ref or amount">
   <div class="cards" id="totals"></div>
   <div id="rows"></div>
+  <button id="dups">Remove duplicate entries</button>
   <button id="csv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-4l5 5 5-5M5 20h14"/></svg> Download Excel statement</button>
 </section>
 </div>
@@ -140,6 +141,10 @@ let col, all=[], shown=[], stop, stopIn, reviewing=null, project, apiKey;
 const makeKey=x=>[x.date,x.type,x.amount,x.acct,x.ref||x.bal||x.note].join('_').replace(/[\/\s]/g,'-');
 const isOTP=t=>/(otp|one.?time password)\s*(is|:)|is your (otp|one.?time)|\d{4,8} is (the|your) otp/i.test(t);
 
+function isCopy(o,n){
+  const has=v=>v!==''&&v!==undefined;
+  return o.date===n.date&&o.type===n.type&&o.amount===n.amount&&o.acct===n.acct&&!(has(o.bal)&&has(n.bal)&&+o.bal!==+n.bal);
+}
 function isTwin(o,n,src){
   const differ=k=>o[k]!==''&&o[k]!==undefined&&n[k]!==''&&String(o[k]).toUpperCase()!==String(n[k]).toUpperCase();
   return !o.both&&(o.src||'sms')!==src&&o.date===n.date&&o.type===n.type&&o.amount===n.amount&&o.acct===n.acct&&!differ('ref')&&!differ('bal');
@@ -157,6 +162,7 @@ async function autoAdd(snap){
       if(interest) await addInterest(entry,interest);
       const src=/\(mail date \d/.test(text)?'mail':'sms';
       const same=(await col.where('date','==',entry.date).get()).docs;
+      if(src==='mail'&&!entry.ref&&same.some(q=>q.data().ref&&isCopy(q.data(),entry))){await d.ref.delete();continue}
       const twin=same.find(q=>isTwin(q.data(),entry,src));
       if(twin){
         const old=twin.data(), fill={both:true};
@@ -183,7 +189,7 @@ async function autoAdd(snap){
 }
 
 function parseSMS(text){
-  let t=text.replace(/\s+/g,' ').replace(/\bA\s?(?:\/f|f|l|1|\|)c\b/g,'A/c').trim();
+  let t=text.replace(/\[image:[^\]]*\]|<?https?:\/\/[^\s>]+>?|\*/g,m=>m==='*'&&/\*\d{3}/.test(text)?'*':' ').replace(/\s+/g,' ').replace(/\bA\s?(?:\/f|f|l|1|\|)c\b/g,'A/c').trim();
   const upi=t.match(/UPI\s*\/\s*(?:DR|CR)\s*\/\s*(\d{6,})\s*\/\s*([^\/]+?)\s*\//i);
   const num=s=>s?parseFloat(s.replace(/,/g,'')):'';
   const cur='(?:Rs\\.?|INR|₹)\\s*[:.\\-]?\\s*', n='([\\d,]+(?:\\.\\d{1,2})?)';
@@ -228,7 +234,7 @@ function parseSMS(text){
     else if(!out.type&&/\b(used|txn|transaction)\b/i.test(t)) out.type='dr';
     if(/\b(total|minimum|min\.?)\s*(amount\s*)?due\b/i.test(t)) out.type='';
   }
-  const used=t.match(/card\s+ending\s*(?:in|with)?\s*[x*]*(\d{4})\s+was used/i);
+  const used=t.match(/card\s+ending\s*(?:in|with)?\s*[x*\s]*(\d{4})[*\s]+was used/i);
   if(used){
     const plain=t.replace(/\*/g,'');
     out.card=true; out.type='dr'; out.bal=''; out.acct=used[1];
@@ -456,6 +462,14 @@ function render(){
   }):[el('p','','No entries found.')]));
 }
 $('q').oninput=render;
+$('dups').onclick=async()=>{
+  const extra=all.filter(x=>!x.ref&&all.some(o=>o.ref&&isCopy(o,x)));
+  if(!extra.length) return say('No duplicates without a transaction ID were found.');
+  const list=extra.slice(0,15).map(x=>`${x.date}  Rs ${x.amount}  A/c ${x.acct}`).join('\n');
+  if(!confirm(`Delete ${extra.length} copies without a transaction ID?\n\n${list}${extra.length>15?'\n…':''}`)) return;
+  try{for(const x of extra) await col.doc(x.id).delete(); say(extra.length+' duplicates removed.')}
+  catch(e){say('Could not delete all of them. Try again.')}
+};
 $('cancel').onclick=()=>{stopEdit(); $('form').hidden=true; say('')};
 let led=null, ledAcct='';
 function buildLedger(acct,bank){
