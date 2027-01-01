@@ -70,6 +70,13 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 #ledger td:first-child,#ledger td:nth-child(n+3),#ledger th{white-space:nowrap;overflow-wrap:normal}
 #ledger tr.gap td:nth-child(2){white-space:normal}
 @media(min-width:600px){#ledger table{font-size:14px}}
+.tx{gap:8px;align-items:flex-start;font-size:14px}
+.tx .badge{width:28px;height:28px}.tx .badge .i{width:16px;height:16px}
+.tx>div{overflow-wrap:anywhere}.tx>.side{flex:none;text-align:right;white-space:nowrap}
+.tx .acts{display:flex;justify-content:flex-end;gap:4px}.tx .acts button{width:34px;min-height:32px}
+.tx .logo{width:18px;height:18px;font-size:7px}
+#acadd{margin-bottom:12px}
+@media(max-width:500px){body{padding:10px}section{padding:10px}#rows details{padding:8px}}
 </style>
 </head>
 <body>
@@ -145,6 +152,14 @@ function isCopy(o,n){
   const has=v=>v!==''&&v!==undefined;
   return o.date===n.date&&o.type===n.type&&o.amount===n.amount&&o.acct===n.acct&&!(has(o.bal)&&has(n.bal)&&+o.bal!==+n.bal);
 }
+function findCopies(list){
+  const kept=[], extra=[];
+  [...list].sort((a,b)=>(b.ref?1:0)-(a.ref?1:0)||(a.added||0)-(b.added||0)).forEach(x=>{
+    const copy=kept.some(k=>isCopy(k,x)&&(x.ref?k.ref===x.ref:k.ref?true:k.note===x.note));
+    (copy?extra:kept).push(x);
+  });
+  return extra;
+}
 function isTwin(o,n,src){
   const differ=k=>o[k]!==''&&o[k]!==undefined&&n[k]!==''&&String(o[k]).toUpperCase()!==String(n[k]).toUpperCase();
   return !o.both&&(o.src||'sms')!==src&&o.date===n.date&&o.type===n.type&&o.amount===n.amount&&o.acct===n.acct&&!differ('ref')&&!differ('bal');
@@ -162,6 +177,7 @@ async function autoAdd(snap){
       if(interest) await addInterest(entry,interest);
       const src=/\(mail date \d/.test(text)?'mail':'sms';
       const same=(await col.where('date','==',entry.date).get()).docs;
+      if(entry.ref&&same.some(q=>q.data().ref===entry.ref&&isCopy(q.data(),{...entry,bal:''}))){await d.ref.delete();continue}
       if(src==='mail'&&!entry.ref&&same.some(q=>q.data().ref&&isCopy(q.data(),entry))){await d.ref.delete();continue}
       const twin=same.find(q=>isTwin(q.data(),entry,src));
       if(twin){
@@ -449,7 +465,9 @@ function render(){
     del.onclick=()=>confirm('Delete this entry?')&&col.doc(x.id).delete().catch(()=>say('Could not delete.'));
     const ed=el('button','','✎'); ed.setAttribute('aria-label','Edit entry'); ed.onclick=()=>editEntry(x);
     if(lg) mid.prepend(lg);
-    row.append(badge,mid,el('b',x.type,(x.type==='open'?'':out?'−':'+')+(x.amount?rs(x.amount):'')),ed,del);
+    const side=el('div','side'), acts=el('div','acts'); acts.append(ed,del);
+    side.append(el('b',x.type,(x.type==='open'?'':out?'−':'+')+(x.amount?rs(x.amount):'')),acts);
+    row.append(badge,mid,side);
     row.dataset.m=x.date.slice(0,7);
     if(x.date===day) return [row];
     day=x.date; const h=el('div','day',new Date(day+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})); h.dataset.m=row.dataset.m; return [h,row];
@@ -463,10 +481,10 @@ function render(){
 }
 $('q').oninput=render;
 $('dups').onclick=async()=>{
-  const extra=all.filter(x=>!x.ref&&all.some(o=>o.ref&&isCopy(o,x)));
-  if(!extra.length) return say('No duplicates without a transaction ID were found.');
+  const extra=findCopies(all);
+  if(!extra.length) return say('No duplicates were found.');
   const list=extra.slice(0,15).map(x=>`${x.date}  Rs ${x.amount}  A/c ${x.acct}`).join('\n');
-  if(!confirm(`Delete ${extra.length} copies without a transaction ID?\n\n${list}${extra.length>15?'\n…':''}`)) return;
+  if(!confirm(`Delete ${extra.length} repeated entries? One copy of each is kept.\n\n${list}${extra.length>15?'\n…':''}`)) return;
   try{for(const x of extra) await col.doc(x.id).delete(); say(extra.length+' duplicates removed.')}
   catch(e){say('Could not delete all of them. Try again.')}
 };
