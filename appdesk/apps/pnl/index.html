@@ -296,6 +296,11 @@
   .stat.income .v{ color: var(--income); }
   .stat.expense .v{ color: var(--expense); }
 
+  .book-switch{ display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; background:var(--surface-2); border:1px solid var(--line); border-radius:999px; }
+  .book-switch button{ border:none; border-radius:999px; padding:9px; background:transparent; color:var(--text-muted); font-size:14px; font-weight:600; cursor:pointer; }
+  .book-switch button.active{ background:var(--text); color:var(--on-text); }
+  @media (min-width: 900px){ .book-switch{ max-width:340px; } }
+
   /* ---------- Filters ---------- */
   .filters{
     display: flex;
@@ -783,12 +788,16 @@
           <button class="avatar-btn" id="avatar-btn" title="Settings"><img id="avatar-img" src="" alt=""></button>
         </div>
       </div>
+      <div class="book-switch" id="book-switch">
+        <button type="button" data-book="personal">Personal</button>
+        <button type="button" data-book="business">Business</button>
+      </div>
     </header>
 
     <div class="layout">
       <aside class="sidebar">
         <div class="balance-tape">
-          <div class="balance-label">Current balance</div>
+          <div class="balance-label" id="balance-label">Personal balance</div>
           <div class="balance-amount" id="balance-amount">₹0.00</div>
           <div class="stat-row">
             <div class="stat income">
@@ -860,6 +869,11 @@
       <button class="sheet-close" id="sheet-close">&times;</button>
     </div>
 
+    <div class="field">
+      <label for="f-book">Account</label>
+      <select id="f-book"><option value="personal">Personal</option><option value="business">Business</option></select>
+    </div>
+
     <div class="type-toggle">
       <button type="button" data-type="expense" class="active">Expense</button>
       <button type="button" data-type="income">Income</button>
@@ -921,7 +935,7 @@
     </div>
 
     <div class="settings-section">
-      <h3>Your heads</h3>
+      <h3 id="heads-title">Your heads</h3>
       <div class="heads-group">
         <div class="gl">Expense</div>
         <div class="head-chips" id="heads-expense"></div>
@@ -994,6 +1008,21 @@ const CATEGORIES = {
   expense: ["Food", "Transport", "Rent", "Bills", "Shopping", "Health", "Entertainment", "Other"],
   income: ["Salary", "Freelance", "Gift", "Interest", "Refund", "Other"]
 };
+
+const BIZ_CATEGORIES = {
+  expense: ["Shampoo & chemicals", "Cloths & tools", "Water", "Fuel & travel", "Helper wages", "Repairs", "Other"],
+  income: ["Car wash", "Monthly client", "Deep cleaning", "Tips", "Other"]
+};
+let activeBook = "personal";
+try { if (localStorage.getItem('ledger-book') === 'business') activeBook = "business"; } catch (e) {}
+// Entries saved before this update have no book, so they count as Personal
+const bookOf = (e) => e.book === 'business' ? 'business' : 'personal';
+const bookEntries = () => entries.filter(e => bookOf(e) === activeBook);
+const formBook = () => document.getElementById('f-book').value;
+const headKey = (book, type) => book === 'business' ? (type === 'expense' ? 'bizExpense' : 'bizIncome') : type;
+const defaultHeads = (book, type) => (book === 'business' ? BIZ_CATEGORIES : CATEGORIES)[type];
+const readHeads = (d) => ({ expense: d.expense || [], income: d.income || [], bizExpense: d.bizExpense || [], bizIncome: d.bizIncome || [] });
+const copyHeads = () => JSON.parse(JSON.stringify(customHeads));
 
 let currentUser = null;
 let unsubscribe = null;
@@ -1162,7 +1191,8 @@ function updateFilterSummary(filtered, totalIncome, totalExpense) {
 }
 
 function render() {
-  const filtered = entries.filter(e => {
+  const mine = bookEntries();
+  const filtered = mine.filter(e => {
     if (activeFilter !== 'all' && e.type !== activeFilter) return false;
     if (searchTerm) {
       const hay = ((e.category || "") + " " + (e.note || "")).toLowerCase();
@@ -1171,8 +1201,8 @@ function render() {
     return true;
   });
 
-  const totalIncome = entries.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
-  const totalExpense = entries.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+  const totalIncome = mine.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+  const totalExpense = mine.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
   const balance = totalIncome - totalExpense;
 
   $('balance-amount').textContent = (balance < 0 ? "-" : "") + fmt(balance);
@@ -1259,7 +1289,7 @@ function drawTrendChart() {
     months.push({ key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('en-IN', { month: 'short' }), income: 0, expense: 0 });
   }
   const byKey = Object.fromEntries(months.map(m => [m.key, m]));
-  entries.forEach(e => {
+  bookEntries().forEach(e => {
     if (!e.date) return;
     const key = e.date.slice(0, 7);
     if (byKey[key]) byKey[key][e.type] += e.amount;
@@ -1325,13 +1355,25 @@ $('search-input').addEventListener('input', (e) => {
   render();
 });
 
+function setBook(book) {
+  activeBook = book;
+  try { localStorage.setItem('ledger-book', book); } catch (e) {}
+  document.querySelectorAll('#book-switch button').forEach(b => {
+    b.classList.toggle('active', b.dataset.book === book);
+    b.setAttribute('aria-pressed', b.dataset.book === book);
+  });
+  $('balance-label').textContent = book === 'business' ? 'Business balance' : 'Personal balance';
+  render();
+}
+document.querySelectorAll('#book-switch button').forEach(b => b.addEventListener('click', () => setBook(b.dataset.book)));
+$('f-book').addEventListener('change', () => populateCategories());
+
 $('new-entry-desktop').addEventListener('click', () => openSheet(null));
 
 $('export-btn').addEventListener('click', () => {
-  if (!entries.length) { showToast("Nothing to export yet"); return; }
+  if (!bookEntries().length) { showToast("Nothing to export yet"); return; }
   const header = ["Date", "Type", "Category", "Note", "Amount"];
-  const rows = entries
-    .slice()
+  const rows = bookEntries()
     .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
     .map(e => [
       e.date || "",
@@ -1347,7 +1389,7 @@ $('export-btn').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `ledger-export-${todayStr()}.csv`;
+  a.download = `ledger-${activeBook}-${todayStr()}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1360,7 +1402,7 @@ $('export-btn').addEventListener('click', () => {
    ========================================================================= */
 function populateCategories(selected) {
   const sel = $('f-category');
-  const list = getHeads(sheetType).slice();
+  const list = getHeads(formBook(), sheetType).slice();
   if (selected && !list.some(h => h.toLowerCase() === selected.toLowerCase())) list.push(selected);
   sel.innerHTML = '';
   list.forEach(c => {
@@ -1393,6 +1435,7 @@ function openSheet(entry) {
   document.querySelectorAll('.type-toggle button').forEach(b => {
     b.classList.toggle('active', b.dataset.type === sheetType);
   });
+  $('f-book').value = entry ? bookOf(entry) : activeBook;
   populateCategories(entry ? entry.category : null);
   $('f-amount').value = entry ? entry.amount : '';
   $('f-note').value = entry ? (entry.note || '') : '';
@@ -1445,16 +1488,16 @@ function renderThemes() {
 }
 applyTheme(currentThemeId());
 
-// Custom heads: stored at users/{uid}/settings/heads  { expense: [...], income: [...] }
-let customHeads = { expense: [], income: [] };
+// Custom heads: stored at users/{uid}/settings/heads, separate lists per account
+let customHeads = readHeads({});
 try {
   const cached = JSON.parse(localStorage.getItem('ledger-heads') || 'null');
-  if (cached) customHeads = { expense: cached.expense || [], income: cached.income || [] };
+  if (cached) customHeads = readHeads(cached);
 } catch (e) {}
 
-function getHeads(type) {
+function getHeads(book, type) {
   const out = [];
-  [...CATEGORIES[type], ...(customHeads[type] || [])].forEach(h => {
+  [...defaultHeads(book, type), ...customHeads[headKey(book, type)]].forEach(h => {
     if (!out.some(x => x.toLowerCase() === h.toLowerCase())) out.push(h);
   });
   return out;
@@ -1469,7 +1512,7 @@ function listenToHeads() {
   if (unsubHeads) unsubHeads();
   unsubHeads = headsRef().onSnapshot(doc => {
     const d = doc.exists ? doc.data() : {};
-    customHeads = { expense: d.expense || [], income: d.income || [] };
+    customHeads = readHeads(d);
     try { localStorage.setItem('ledger-heads', JSON.stringify(customHeads)); } catch (e) {}
     renderHeadsManager();
     if ($('sheet').classList.contains('open')) populateCategories($('f-category').value);
@@ -1483,41 +1526,43 @@ function saveHeads(next) {
   return headsRef().set(next).catch(err => showToast("Couldn't save head: " + err.message));
 }
 
-function addHead(type, rawName) {
+function addHead(book, type, rawName) {
   const name = (rawName || '').trim();
   if (!name) { showToast("Enter a head name"); return null; }
-  const exists = getHeads(type).find(h => h.toLowerCase() === name.toLowerCase());
+  const exists = getHeads(book, type).find(h => h.toLowerCase() === name.toLowerCase());
   if (exists) { showToast("That head already exists"); return exists; }
-  const next = { expense: customHeads.expense.slice(), income: customHeads.income.slice() };
-  next[type].push(name);
+  const next = copyHeads();
+  next[headKey(book, type)].push(name);
   saveHeads(next);
   return name;
 }
 
-function removeHead(type, name) {
-  const next = { expense: customHeads.expense.slice(), income: customHeads.income.slice() };
-  next[type] = next[type].filter(h => h !== name);
+function removeHead(book, type, name) {
+  const next = copyHeads();
+  const key = headKey(book, type);
+  next[key] = next[key].filter(h => h !== name);
   saveHeads(next);
 }
 
 function renderHeadsManager() {
+  $('heads-title').textContent = (activeBook === 'business' ? 'Business' : 'Personal') + ' heads';
   ['expense', 'income'].forEach(type => {
     const box = $('heads-' + type);
     if (!box) return;
     box.innerHTML = '';
-    CATEGORIES[type].forEach(h => {
+    defaultHeads(activeBook, type).forEach(h => {
       const c = document.createElement('span');
       c.className = 'head-chip default';
       c.textContent = h;
       box.appendChild(c);
     });
-    (customHeads[type] || []).forEach(h => {
+    customHeads[headKey(activeBook, type)].forEach(h => {
       const c = document.createElement('span');
       c.className = 'head-chip';
       c.appendChild(document.createTextNode(h));
       const x = document.createElement('button');
       x.type = 'button'; x.title = 'Remove'; x.innerHTML = '&times;';
-      x.addEventListener('click', () => removeHead(type, h));
+      x.addEventListener('click', () => removeHead(activeBook, type, h));
       c.appendChild(x);
       box.appendChild(c);
     });
@@ -1542,7 +1587,7 @@ document.querySelectorAll('[data-addhead]').forEach(btn => {
   btn.addEventListener('click', () => {
     const type = btn.dataset.addhead;
     const input = $('set-head-' + type);
-    if (addHead(type, input.value)) input.value = '';
+    if (addHead(activeBook, type, input.value)) input.value = '';
   });
 });
 
@@ -1551,7 +1596,7 @@ $('new-head-toggle').addEventListener('click', () => {
   if ($('new-head-row').classList.contains('show')) $('new-head-input').focus();
 });
 function submitNewHead() {
-  const name = addHead(sheetType, $('new-head-input').value);
+  const name = addHead(formBook(), sheetType, $('new-head-input').value);
   if (name) {
     populateCategories(name);
     $('new-head-input').value = '';
@@ -1569,6 +1614,7 @@ $('save-btn').addEventListener('click', () => {
   const amount = parseFloat($('f-amount').value);
   if (!amount || amount <= 0) { showToast("Enter a valid amount"); return; }
   const data = {
+    book: formBook(),
     type: sheetType,
     amount: amount,
     category: $('f-category').value,
@@ -1576,8 +1622,9 @@ $('save-btn').addEventListener('click', () => {
     date: $('f-date').value || todayStr(),
     createdAt: firebase.firestore.FieldValue.serverTimestamp()
   };
+  const wasEdit = !!editingId;
   saveEntry(data)
-    .then(() => { closeSheet(); showToast(editingId ? "Entry updated" : "Entry saved"); })
+    .then(() => { closeSheet(); setBook(data.book); showToast(wasEdit ? "Entry updated" : "Entry saved"); })
     .catch(err => showToast(err.message));
 });
 
@@ -1601,6 +1648,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+setBook(activeBook);
 populateCategories();
 $('f-date').value = todayStr();
 </script>
