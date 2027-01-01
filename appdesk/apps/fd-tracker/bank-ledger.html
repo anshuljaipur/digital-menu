@@ -65,6 +65,11 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 #acform{position:fixed;inset:0;z-index:60;overflow:auto;background:var(--bg);padding:56px 14px 24px}
 #acform>div{max-width:520px;margin:auto}#acform label{display:block;margin-top:10px;font-size:13px;color:var(--mute)}
 #ledger>div{overflow-x:auto}
+#ledger{padding-left:6px;padding-right:6px}
+#ledger table{font-size:11.5px}#ledger th,#ledger td{padding:6px 3px}
+#ledger td:first-child,#ledger td:nth-child(n+3),#ledger th{white-space:nowrap;overflow-wrap:normal}
+#ledger tr.gap td:nth-child(2){white-space:normal}
+@media(min-width:600px){#ledger table{font-size:14px}}
 </style>
 </head>
 <body>
@@ -418,7 +423,10 @@ function buildLedger(acct,bank){
   const gaps=[], bals=[];
   for(let i=0;i<items.length;i++){
     if(run!==null&&hasBal(items[i])&&!fits(items[i])){
-      const j=items.findIndex((e,k)=>k>i&&e.date===items[i].date&&fits(e));
+      const day=items.map((e,k)=>k).filter(k=>k>=i&&items[k].date===items[i].date&&hasBal(items[k])&&items[k].type!=='open');
+      const before=k=>items[k].bal-signed(items[k]);
+      let j=day.find(k=>fits(items[k]));
+      if(j===undefined) j=day.filter(k=>before(k)<=run+0.01).sort((a,b)=>before(b)-before(a))[0];
       if(j>i) items.splice(i,0,...items.splice(j,1));
     }
     const x=items[i];
@@ -445,7 +453,9 @@ function buildLedger(acct,bank){
 }
 function openLedger(acct,bank){
   ledAcct=acct; $('lslot').append($('pbox')); buildLedger(acct,bank);
-  const tr=r=>{const t=document.createElement('tr'); if(r[1].startsWith('MISSING')) t.className='gap';r.forEach(v=>t.append(el('td','',v)));return t};
+  const tr=r=>{const t=document.createElement('tr'); if(r[1].startsWith('MISSING')) t.className='gap';const gap=r[1].startsWith('MISSING'), body=r.length===5&&r[0]&&r[0].length===10;
+    const cells=gap?[r[0],r[1]]:r.map((v,i)=>body&&i===0?v.slice(0,6)+v.slice(8):body&&i===1&&!v?(r[2]?'Debit':'Credit'):v);
+    cells.forEach(v=>t.append(el('td','',v))); if(gap) t.lastChild.colSpan=4; return t};
   $('ltitle').textContent=led.title; $('lperiod').textContent=led.period; $('lmsg').textContent=led.note;
   $('lbody').replaceChildren(...led.rows.map(tr)); $('lfoot').replaceChildren(...led.foot.map(tr));
   const m=meta[acct]||{};
