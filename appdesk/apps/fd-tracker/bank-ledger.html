@@ -140,6 +140,10 @@ let col, all=[], shown=[], stop, stopIn, reviewing=null, project, apiKey;
 const makeKey=x=>[x.date,x.type,x.amount,x.acct,x.ref||x.bal||x.note].join('_').replace(/[\/\s]/g,'-');
 const isOTP=t=>/(otp|one.?time password)\s*(is|:)|is your (otp|one.?time)|\d{4,8} is (the|your) otp/i.test(t);
 
+function isTwin(o,n,src){
+  const differ=k=>o[k]!==''&&o[k]!==undefined&&n[k]!==''&&String(o[k]).toUpperCase()!==String(n[k]).toUpperCase();
+  return !o.both&&(o.src||'sms')!==src&&o.date===n.date&&o.type===n.type&&o.amount===n.amount&&o.acct===n.acct&&!differ('ref')&&!differ('bal');
+}
 async function autoAdd(snap){
   const pending=[];
   for(const d of snap.docs){
@@ -151,8 +155,18 @@ async function autoAdd(snap){
       p.date=p.date||new Date().toLocaleDateString('en-CA');
       const {interest,...entry}=p;
       if(interest) await addInterest(entry,interest);
-      const doc=col.doc(makeKey(entry));
-      if(!(await doc.get()).exists) await doc.set({...entry,added:Date.now()});
+      const src=/\(mail date \d/.test(text)?'mail':'sms';
+      const same=(await col.where('date','==',entry.date).get()).docs;
+      const twin=same.find(q=>isTwin(q.data(),entry,src));
+      if(twin){
+        const old=twin.data(), fill={both:true};
+        ['ref','note','bal','bank'].forEach(k=>{if((old[k]===''||old[k]===undefined)&&entry[k]!=='')fill[k]=entry[k]});
+        await twin.ref.update(fill);
+      }else{
+        let doc=col.doc(makeKey(entry)); const found=await doc.get();
+        if(found.exists&&(found.data().src||'sms')!==src) doc=col.doc(makeKey(entry)+'_'+d.id);
+        if(!found.exists||doc.id!==makeKey(entry)) await doc.set({...entry,src,added:Date.now()});
+      }
       await d.ref.delete();
     }catch(e){pending.push(d)}
   }
