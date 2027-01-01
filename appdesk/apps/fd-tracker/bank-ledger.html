@@ -323,10 +323,12 @@ function renderGroups(accts,cards,sorted){
 }
 const acKeys=[...document.querySelectorAll('#acform input,#acform select')].map(e=>e.id.slice(3));
 function showFields(){document.querySelectorAll('#acform label[data-t]').forEach(l=>l.hidden=!!l.dataset.t&&!l.dataset.t.split(' ').includes($('ac_type').value))}
+let acOld='';
 function editAccount(v){
+  acOld=v;
   const m=meta[v]||{}, t=typeOf(v);
   acKeys.forEach(k=>$('ac_'+k).value=m[k]??'');
-  $('ac_acct').value=v; $('ac_acct').readOnly=!!v; $('ac_type').value=t==='Type not set'?'Savings':t;
+  $('ac_acct').value=v; $('ac_type').value=t==='Type not set'?'Savings':t;
   showFields(); $('acmsg').textContent=''; $('acform').hidden=false; $('acform').scrollTop=0;
 }
 $('ac_type').onchange=showFields;
@@ -335,7 +337,18 @@ $('acclose').onclick=()=>$('acform').hidden=true;
 $('acsave').onclick=async()=>{
   const m=Object.fromEntries(acKeys.map(k=>[k,$('ac_'+k).value.trim()]));
   if(!/^\d{4}$/.test(m.acct)) return $('acmsg').textContent='Enter the last 4 digits of the account.';
-  try{await accCol.doc(m.acct).set(m); $('acform').hidden=true}
+  const moved=acOld&&acOld!==m.acct?all.filter(x=>x.acct===acOld):[], renamed=acOld&&acOld!==m.acct;
+  if(renamed&&!confirm(`Change ${acOld} to ${m.acct} and move ${moved.length} entries?${all.some(x=>x.acct===m.acct)||meta[m.acct]?' '+m.acct+' already exists, so the two will be merged.':''}`)) return;
+  try{
+    await accCol.doc(m.acct).set(m);
+    for(let i=0;i<moved.length;i+=400){
+      const batch=firebase.firestore().batch();
+      moved.slice(i,i+400).forEach(x=>batch.update(col.doc(x.id),{acct:m.acct}));
+      await batch.commit();
+    }
+    if(renamed) await accCol.doc(acOld).delete();
+    $('acform').hidden=true;
+  }
   catch(e){$('acmsg').textContent='Not saved. Add the accounts rule in Firebase.'}
 };
 function range(){
