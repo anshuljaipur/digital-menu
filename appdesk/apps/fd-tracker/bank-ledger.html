@@ -113,6 +113,7 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
   <input id="date" type="date" aria-label="Date">
   <div class="row"><select id="type" aria-label="Type"><option value="">Debit or credit?</option><option value="dr">Debit (money out)</option><option value="cr">Credit (money in)</option><option value="open">Account opened (FD/RD)</option></select><input id="amount" type="number" step="0.01" placeholder="₹ Amount"></div>
   <div class="row"><input id="bank" placeholder="Bank"><input id="acct" placeholder="A/c last 4" maxlength="4"></div>
+  <select id="cat" aria-label="Payment or expense type"><option value="">Payment / expense type</option><option>Payment</option><option>Food</option><option>Grocery</option><option>Shopping</option><option>Bills &amp; recharge</option><option>Fuel</option><option>Travel</option><option>Health</option><option>Entertainment</option><option>Other</option></select>
   <input id="note" placeholder="Note (paid to / received from)">
   <div class="row"><input id="ref" placeholder="Ref no."><input id="bal" type="number" step="0.01" placeholder="Balance"></div>
   <button id="save">Save entry</button>
@@ -143,7 +144,7 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
-const fields=['date','type','amount','bank','acct','note','ref','bal'];
+const fields=['date','type','amount','bank','acct','note','ref','bal','cat'];
 let col, all=[], shown=[], stop, stopIn, reviewing=null, project, apiKey;
 const makeKey=x=>[x.date,x.type,x.amount,x.acct,x.ref||x.bal||x.note].join('_').replace(/[\/\s]/g,'-');
 const isOTP=t=>/(otp|one.?time password)\s*(is|:)|is your (otp|one.?time)|\d{4,8} is (the|your) otp/i.test(t);
@@ -171,6 +172,10 @@ async function autoAdd(snap){
     try{
       if(isOTP(text)){await d.ref.delete();continue}
       const p=parseSMS(text);
+      if(p.card&&!p.acct&&p.bank){
+        const ids=[...new Set((await col.where('card','==',true).get()).docs.map(q=>q.data()).filter(e=>e.bank===p.bank).map(e=>e.acct))];
+        if(ids.length===1) p.acct=ids[0];
+      }
       if(!(p.amount>0&&p.type&&p.acct)){pending.push(d);continue}
       p.date=p.date||new Date().toLocaleDateString('en-CA');
       const {interest,...entry}=p;
@@ -206,6 +211,7 @@ async function autoAdd(snap){
 
 function parseSMS(text){
   let t=text.replace(/\[image:[^\]]*\]|<?https?:\/\/[^\s>]+>?|\*/g,m=>m==='*'&&/\*\d{3}/.test(text)?'*':' ').replace(/\s+/g,' ').replace(/\bA\s?(?:\/f|f|l|1|\|)c\b/g,'A/c').trim();
+  t=t.replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2}), ?(\d{4})/gi,'$2 $1 $3').replace(/(\d{1,2} [a-z]{3}), ?(\d{4})/gi,'$1 $2');
   const upi=t.match(/UPI\s*\/\s*(?:DR|CR)\s*\/\s*(\d{6,})\s*\/\s*([^\/]+?)\s*\//i);
   const num=s=>s?parseFloat(s.replace(/,/g,'')):'';
   const cur='(?:Rs\\.?|INR|₹)\\s*[:.\\-]?\\s*', n='([\\d,]+(?:\\.\\d{1,2})?)';
@@ -257,7 +263,28 @@ function parseSMS(text){
     out.note=(plain.match(/Merchant\s*:\s*(.+?)\s*Date\s*:/i)||[])[1]||out.note;
   }
   if(/Federal Bank/i.test(t)) out.bank='Federal Bank';
+  cardRead(out,t);
   return out;
+}
+
+const CATS=[['Food',/swiggy(?! instamart)|zomato|restaurant|cafe|domino|pizza/i],['Grocery',/instamart|blinkit|zepto|bigbasket|dmart|grocer/i],['Shopping',/amazon|flipkart|myntra|ajio|meesho/i],['Bills & recharge',/jio|airtel|vodafone|electric|recharge|bill|dreamplug/i],['Fuel',/petrol|fuel|hpcl|bpcl|iocl|filling/i],['Travel',/irctc|uber|ola|rapido|makemytrip|indigo/i],['Health',/pharm|medic|hospital|apollo|1mg/i],['Entertainment',/netflix|spotify|hotstar|bookmyshow/i]];
+function cardRead(out,t){
+  const pay=/payment (of [^.]*?)?(was )?(successful|successfully|credited|received)|paid successfully|payment confirmation|amount paid/i.test(t);
+  const spend=/(were|was|is)? ?spent on|card[^.]{0,40}was used|transaction amount/i.test(t);
+  if(!out.card&&!((pay||spend)&&/credit\s*card/i.test(t))) return;
+  const get=re=>(t.match(re)||[])[1]||'', num=v=>v?parseFloat(v.replace(/,/g,'')):'';
+  out.card=true; out.bal='';
+  if(spend) out.type='dr'; else if(pay) out.type='cr';
+  out.acct=get(/(?:card[^0-9]{0,25}?(?:x+|\*+|•+|ending\s*(?:in|with)?)|••+)[\s*]*(\d{4})\b/i)||(pay?'':out.acct);
+  const bank=get(/\b(AU|Axis|Federal|HDFC|ICICI|SBI|Kotak|IDFC|IndusInd|RBL|HSBC|Yes)\b(?=[^.]{0,25}(?:card|bank))/i);
+  if(bank) out.bank={au:'AU Bank',federal:'Federal Bank'}[bank.toLowerCase()]||bank;
+  const merchant=get(/Merchant(?:\s*Name)?\s*:\s*(.+?)\s*(?:Date\b|(?:Axis Bank )?Credit Card No)/i)||get(/spent on your .{0,40}?\bat\s+(.+?)\s+on\s+\d/i);
+  if(merchant) out.note=merchant;
+  if(out.type==='cr') out.note='Card payment';
+  out.ref=get(/UTR\s*(?:No\.?)?\s*:?\s*([A-Z0-9]{10,})/i)||get(/\b(pay_[A-Za-z0-9]{8,})/)||out.ref;
+  out.limit=num(get(/Total Credit Limit\s*:?\s*(?:INR|Rs\.?|₹)\s*([\d,.]+\d)/i));
+  out.avail=num(get(/Available (?:Credit )?Limit\s*:?\s*(?:is\s*)?(?:INR|Rs\.?|₹)\s*([\d,.]+\d)/i));
+  out.cat=out.type==='cr'?'Payment':(CATS.find(c=>c[1].test(out.note))||['Other'])[0];
 }
 
 async function addInterest(e,amount){
@@ -446,8 +473,13 @@ function render(){
     if(typeOf(v)==='Credit Card'){
       const due=all.filter(x=>x.acct===v).reduce((t,x)=>t+(x.type==='dr'?x.amount:x.type==='cr'?-x.amount:0),+m.start||0);
       card.querySelector('b').textContent=rs(due);
-      const extra=['Outstanding',m.limit&&'Available '+rs(m.limit-due),m.billday&&'Bill day '+m.billday,m.dueday&&'Pay by day '+m.dueday].filter(Boolean).join(' • ');
+      const latest=k=>(sorted.find(x=>x.acct===v&&x[k]!==''&&x[k]!==undefined)||{})[k];
+      const limit=+m.limit||latest('limit')||0, avail=latest('avail');
+      const used=limit&&avail!==undefined?limit-avail:due;
+      card.querySelector('b').textContent=rs(used);
+      const extra=['Used limit',limit?'of '+rs(limit):'(add credit limit)',limit&&'• Available '+rs(limit-used),m.billday&&'• Bill day '+m.billday,m.dueday&&'• Pay by day '+m.dueday].filter(Boolean).join(' ');
       b.before(el('small','',extra));
+      if(limit){const bar=el('progress'); bar.max=limit; bar.value=Math.max(0,used); bar.style.width='100%'; b.before(bar)}
     }
     return card;
   });
@@ -460,7 +492,7 @@ function render(){
     const out=x.type==='dr', row=el('div','tx'), badge=el('span','badge '+x.type), mid=el('div');
     badge.append(icon(out?'M12 20V5m-6 6l6-6 6 6':'M12 4v15m-6-6l6 6 6-6'));
     const lg=logo(x.bank);
-    mid.append(el('b','',x.note||(x.type==='open'?'Account opened':out?'Debit':'Credit')),el('small','',[x.bank,x.acct&&'A/c '+x.acct,x.ref&&'Ref '+x.ref].filter(Boolean).join(' • ')));
+    mid.append(el('b','',x.note||(x.type==='open'?'Account opened':out?'Debit':'Credit')),el('small','',[x.bank,x.acct&&'A/c '+x.acct,x.cat,x.ref&&'Ref '+x.ref].filter(Boolean).join(' • ')));
     const del=el('button','','✕'); del.setAttribute('aria-label','Delete entry');
     del.onclick=()=>confirm('Delete this entry?')&&col.doc(x.id).delete().catch(()=>say('Could not delete.'));
     const ed=el('button','','✎'); ed.setAttribute('aria-label','Edit entry'); ed.onclick=()=>editEntry(x);
@@ -522,7 +554,7 @@ function buildLedger(acct,bank){
     note:bals.some(b=>b.endsWith('*'))?'* Balance calculated by the app, not taken from the SMS.':'',
     title:`${bank} A/c ${acct}`, file:fileName(acct,'.pdf'),
     period:text,
-    rows:items.map((x,i)=>[day(x.date),x.type==='open'?x.note||'Account opened':x.note||x.ref||'',x.type==='dr'?num(x.amount):'',x.type==='cr'||(x.type==='open'&&x.amount)?num(x.amount):'',bals[i]]),
+    rows:items.map((x,i)=>[day(x.date),x.type==='open'?x.note||'Account opened':[x.note||x.ref,x.cat].filter(Boolean).join(' - '),x.type==='dr'?num(x.amount):'',x.type==='cr'||(x.type==='open'&&x.amount)?num(x.amount):'',bals[i]]),
     foot:[['','Total',num(dr),num(cr),''],['','Net (credit - debit)','',num(cr-dr),'']]
   };
   led.refs=items.map(x=>x.ref||'').flatMap((r,i)=>gaps[i]?['',r]:[r]);
@@ -541,6 +573,11 @@ function openLedger(acct,bank){
   const m=meta[acct]||{};
   const more=[typeOf(acct),m.holder,m.branch,m.ifsc,m.nominee&&'Nominee '+m.nominee,m.rate&&m.rate+'%',m.maturity&&'Matures '+m.maturity].filter(Boolean).join(' • ');
   $('lperiod').textContent=led.period+' • '+more;
+  if(typeOf(acct)==='Credit Card'){
+    const r=range(), sums={};
+    all.filter(x=>x.acct===acct&&x.date>=r.from&&x.date<=r.to).forEach(x=>{const k=x.cat||(x.type==='cr'?'Payment':'Other'); sums[k]=(sums[k]||0)+x.amount});
+    $('lperiod').textContent+=' • '+Object.entries(sums).map(([k,v])=>k+' '+rs(v)).join(' • ');
+  }
   $('ledger').hidden=false; $('ledger').scrollTop=0;
 }
 function statement(acct){
