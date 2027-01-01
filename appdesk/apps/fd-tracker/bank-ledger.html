@@ -198,6 +198,11 @@ function parseSMS(text){
     const im=t.match(/interest\s*(?:amount\s*)?of\s*(?:Rs\.?|INR|₹)\s*[:.]?\s*([\d,]+(?:\.\d{1,2})?)/i);
     if(im) out.interest=num(im[1]);
   }
+  const po=t.match(/Account\s*No\.?\s*[X*]+\d{4}\s*(DEBIT|CREDIT) with amount/i);
+  if(po){
+    out.type=po[1].toUpperCase()==='DEBIT'?'dr':'cr'; out.bank='Post Office Bank';
+    out.ref=(t.match(/\[(S\d+)\]/i)||[])[1]||out.ref;
+  }
   return out;
 }
 
@@ -272,7 +277,7 @@ const rs=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maxi
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const stat=(label,value,cls,sub)=>{const d=el('div','stat');d.append(el('small','',label),el('b',cls,value));if(sub)d.append(el('small','',sub));return d};
 const icon=path=>{const n='http://www.w3.org/2000/svg',v=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('class','i');p.setAttribute('d',path);v.append(p);return v};
-const BANKS={'au':'aubank.in','union':'unionbankofindia.co.in','sbi':'sbi.co.in','hdfc':'hdfcbank.com','icici':'icicibank.com','axis':'axisbank.com','pnb':'pnbindia.in','bob':'bankofbaroda.in','baroda':'bankofbaroda.in','kotak':'kotak.com','canara':'canarabank.com','idfc':'idfcfirstbank.com','indusind':'indusind.com','ippb':'ippbonline.com','posb':'indiapost.gov.in','yes':'yesbank.in'};
+const BANKS={'au':'aubank.in','union':'unionbankofindia.co.in','sbi':'sbi.co.in','hdfc':'hdfcbank.com','icici':'icicibank.com','axis':'axisbank.com','pnb':'pnbindia.in','bob':'bankofbaroda.in','baroda':'bankofbaroda.in','kotak':'kotak.com','canara':'canarabank.com','idfc':'idfcfirstbank.com','indusind':'indusind.com','ippb':'ippbonline.com','posb':'indiapost.gov.in','post':'indiapost.gov.in','yes':'yesbank.in'};
 function logo(bank){
   const key=String(bank||'').toLowerCase().split(' ')[0], name=String(bank||'Bank');
   const box=el('span','logo',name==='Union Bank'?'UB':name.split(' ')[0].slice(0,3).toUpperCase());
