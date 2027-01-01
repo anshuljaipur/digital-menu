@@ -126,7 +126,7 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
@@ -445,22 +445,45 @@ function openLedger(acct,bank){
   $('lperiod').textContent=led.period+' • '+more;
   $('ledger').hidden=false; $('ledger').scrollTop=0;
 }
-function statementSheet(acct){
-  const m=meta[acct]||{}, bank=bankName(acct), d=buildLedger(acct,bank), type=typeOf(acct);
+function statement(acct){
+  const m=meta[acct]||{}, bank=bankName(acct), d=buildLedger(acct,bank), type=typeOf(acct)==='Type not set'?'Account':typeOf(acct);
   const n=v=>v?parseFloat(v.replace(/[,*]/g,'')):'';
   const first=d.rows.find(r=>!r[1].startsWith('MISSING'));
   const opening=first&&first[4]&&(first[2]||first[3])?n(first[4])+(n(first[2])||0)-(n(first[3])||0):'';
-  const closing=[...d.rows].reverse().find(r=>r[4]);
-  const head=[[bank],['ACCOUNT STATEMENT'],[],['Account holder',m.holder||''],['Account number','XXXX'+acct],['Account type',type==='Type not set'?'':type],['Branch',m.branch||''],['IFSC',m.ifsc||''],['Nominee',m.nominee||''],['Statement period',d.period],['Generated on',new Date().toLocaleDateString('en-GB')],[],
-    ['S.No','Date','Particulars','Ref No.','Debit (Rs)','Credit (Rs)','Balance (Rs)','Remarks']];
-  let no=0;
-  const body=d.rows.map((r,i)=>{const gap=r[1].startsWith('MISSING'); return [gap?'':++no,r[0],r[1],d.refs[i],n(r[2]),n(r[3]),n(r[4]),r[4].endsWith('*')?'Balance calculated':'']});
-  const dr=n(d.foot[0][2])||0, cr=n(d.foot[0][3])||0;
-  const end=[['','','TOTAL','',dr,cr],[],['Opening balance',opening],['Total debit',dr],['Total credit',cr],['Latest balance',closing?n(closing[4]):''],['Transactions',no],[],['Prepared from SMS alerts saved in Bank Ledger. This is not a statement issued by the bank.']];
-  const ws=XLSX.utils.aoa_to_sheet([...head,...body,...end]);
-  ws['!cols']=[16,16,38,24,14,14,16,18].map(wch=>({wch}));
-  Object.keys(ws).forEach(k=>{if(k[0]!=='!'&&ws[k].t==='n'&&/^[BEFG]/.test(k)&&!(k[0]==='B'&&ws['A'+k.slice(1)]?.v==='Transactions'))ws[k].z='#,##0.00'});
-  return {ws,name:`${bank} ${acct}`.replace(/[\\\/?*\[\]:]/g,'').slice(-31),count:no};
+  const last=[...d.rows].reverse().find(r=>r[4]);
+  const rows=d.rows.map((r,i)=>[r[0],r[1].startsWith('MISSING')?r[1].replace('debit','withdrawal').replace('credit','deposit'):r[1]||(r[2]?'Withdrawal':'Deposit'),d.refs[i],n(r[3]),n(r[2]),n(r[4]),r[4].endsWith('*')]);
+  return {m,bank,type,period:d.period,opening,closing:last?n(last[4]):'',rows,count:rows.filter(r=>r[0]).length,dr:n(d.foot[0][2])||0,cr:n(d.foot[0][3])||0};
+}
+const HEAD=['Date','Particulars','Ref No.','Deposits (Rs)','Withdrawals (Rs)','Balance (Rs)'];
+const DISCLAIMER='Prepared by the account holder from SMS alerts in Bank Ledger. Not a statement issued by the bank. * = balance calculated by the app.';
+function statementSheet(acct){
+  const t=statement(acct), rows=[], styles=[], merges=[];
+  const line={style:'thin',color:{rgb:'D0D5E2'}}, box={top:line,bottom:line,left:line,right:line};
+  const add=(cells,st)=>{rows.push(cells);styles.push(st||(()=>({})));return rows.length-1};
+  const band=(text,st)=>{const r=add([text,'','','','',''],()=>st);merges.push({s:{r,c:0},e:{r,c:5}})};
+  const blue={fill:{fgColor:{rgb:'2842A8'}},font:{bold:true,sz:16,color:{rgb:'FFFFFF'}},alignment:{horizontal:'center'}};
+  const grey={fill:{fgColor:{rgb:'D9DCE3'}},font:{bold:true},border:box,alignment:{horizontal:'center',wrapText:true}};
+  const cell=c=>({border:box,alignment:{vertical:'top',wrapText:true,horizontal:c>2?'right':'left'}});
+  const label=c=>c%3===0?{font:{bold:true}}:{alignment:{horizontal:'left'}};
+  band('PERSONAL ACCOUNT STATEMENT',blue); band(`Account with ${t.bank}`,{font:{bold:true,sz:12},alignment:{horizontal:'center'}}); add([]);
+  [['Account holder',t.m.holder,'Account number','XXXX'+acct],['Branch',t.m.branch,'Account type',t.type],['IFSC',t.m.ifsc,'Nominee',t.m.nominee],['Period',t.period,'Generated on',new Date().toLocaleDateString('en-GB')]]
+    .forEach(a=>{const r=add([a[0],a[1]||'','',a[2],a[3]||'',''],label);merges.push({s:{r,c:1},e:{r,c:2}},{s:{r,c:4},e:{r,c:5}})});
+  add([]); band('ACCOUNT SUMMARY - INR',{font:{bold:true}});
+  add(['Opening balance','Total deposits','Total withdrawals','Closing balance','Transactions',''],()=>grey);
+  add([t.opening,t.cr,t.dr,t.closing,t.count,''],()=>({border:box,font:{bold:true},alignment:{horizontal:'right'}}));
+  add([]); band('STATEMENT OF TRANSACTIONS',{font:{bold:true}}); add(HEAD,()=>grey);
+  if(t.opening!=='') add(['','B/F (brought forward)','','','',t.opening],cell);
+  t.rows.forEach(r=>{const gap=!r[0]; add(r.slice(0,6).map((v,i)=>i===5&&r[6]?v.toFixed(2)+'*':v),c=>gap?{...cell(c),fill:{fgColor:{rgb:'FFE082'}},font:{bold:true}}:cell(c))});
+  add(['','TOTAL','',t.cr,t.dr,t.closing],c=>({...cell(c),fill:{fgColor:{rgb:'EDEFF5'}},font:{bold:true}}));
+  add([]); band(DISCLAIMER,{font:{italic:true,sz:9},alignment:{wrapText:true}});
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  rows.forEach((row,r)=>row.forEach((v,c)=>{
+    const k=String.fromCharCode(65+c)+(r+1), x=ws[k]; if(!x) return;
+    x.s=styles[r](c); if(x.t==='n'&&!(row.length===6&&c===4&&rows[r-1]?.[4]==='Transactions')) x.z='#,##0.00';
+  }));
+  ws['!merges']=merges; ws['!cols']=[18,38,24,18,18,20].map(wch=>({wch}));
+  ws['!rows']=rows.map((r,i)=>i===0?{hpt:26}:i===rows.length-1?{hpt:28}:{});
+  return {ws,name:`${t.bank} ${acct}`.replace(/[\\\/?*\[\]:]/g,'').slice(-31),count:t.count};
 }
 function downloadXLS(acct){
   try{
@@ -468,14 +491,25 @@ function downloadXLS(acct){
     ids.map(statementSheet).filter(x=>acct||x.count).forEach(x=>XLSX.utils.book_append_sheet(wb,x.ws,x.name));
     led=keep;
     if(!wb.SheetNames.length) return say('No entries in this period.');
-    XLSX.writeFile(wb,fileName(acct,'.xls'),{bookType:'biff8'});
+    XLSX.writeFile(wb,fileName(acct,'.xlsx'));
   }catch(e){say('Excel file could not be made. Check your internet and refresh.')}
 }
 function makePDF(){
-  const d=new jspdf.jsPDF();
-  d.setFontSize(14); d.text(led.title,14,16); d.setFontSize(10); d.text(led.period+' - amounts in Rs',14,23);
-  d.autoTable({didParseCell:c=>{if(c.section==='body'&&String(c.row.raw[1]).startsWith('MISSING')){c.cell.styles.fillColor=[255,224,130];c.cell.styles.textColor=[120,40,0]}},startY:28,head:[['Date','Particulars','Debit','Credit','Balance']],body:led.rows,foot:led.foot,showFoot:'lastPage',columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right'}}});
-  if(led.note) d.text(d.splitTextToSize(led.note,180),14,Math.min(d.lastAutoTable.finalY+7,290));
+  const t=statement(ledAcct), d=new jspdf.jsPDF(), f=v=>v===''?'':Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  d.setFillColor(40,66,168); d.rect(12,10,186,14,'F'); d.setTextColor(255); d.setFont('helvetica','bold'); d.setFontSize(14); d.text('PERSONAL ACCOUNT STATEMENT',105,19,{align:'center'});
+  d.setTextColor(20); d.setFontSize(12); d.text(t.m.holder||'Account holder',12,33); d.text('Account with '+t.bank,198,33,{align:'right'});
+  d.setFont('helvetica','normal'); d.setFontSize(9);
+  [t.m.branch&&'Branch: '+t.m.branch,t.m.ifsc&&'IFSC: '+t.m.ifsc,t.m.nominee&&'Nominee: '+t.m.nominee].filter(Boolean).forEach((x,i)=>d.text(x,12,39+i*5));
+  d.text(['Period: '+t.period,'Generated: '+new Date().toLocaleDateString('en-GB')],198,39,{align:'right'});
+  const look={theme:'grid',margin:{left:12,right:12,bottom:18},styles:{fontSize:8,lineColor:[208,213,226]},headStyles:{fillColor:[217,220,227],textColor:20},footStyles:{fillColor:[237,239,245],textColor:20}};
+  d.autoTable({...look,startY:55,head:[['Account type','Account no.','Opening balance','Deposits','Withdrawals','Closing balance']],body:[[t.type,'XXXX'+ledAcct,f(t.opening),f(t.cr),f(t.dr),f(t.closing)]]});
+  const body=t.rows.map(r=>[r[0],r[1],r[2],f(r[3]),f(r[4]),f(r[5])+(r[6]?'*':'')]);
+  if(t.opening!=='') body.unshift(['','B/F (brought forward)','','','',f(t.opening)]);
+  d.autoTable({...look,startY:d.lastAutoTable.finalY+8,head:[HEAD],body,foot:[['','TOTAL','',f(t.cr),f(t.dr),f(t.closing)]],showFoot:'lastPage',
+    columnStyles:{0:{cellWidth:20},2:{cellWidth:34},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}},
+    didParseCell:c=>{if(c.section==='body'&&String(c.row.raw[1]).startsWith('MISSING')){c.cell.styles.fillColor=[255,224,130];c.cell.styles.fontStyle='bold'}}});
+  const pages=d.getNumberOfPages();
+  for(let i=1;i<=pages;i++){d.setPage(i); d.setFontSize(7); d.setTextColor(90); d.text(DISCLAIMER,12,287); d.text(`Page ${i} of ${pages}`,198,292,{align:'right'})}
   return d;
 }
 $('lclose').onclick=()=>{$('ledger').hidden=true; $('pslot').append($('pbox'))};
