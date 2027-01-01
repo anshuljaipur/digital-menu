@@ -86,8 +86,8 @@ details details{box-shadow:none;margin:8px 0 0;padding:10px}
 </div></div>
 <div id="acform" hidden><div><h2>Account details</h2>
 <label>A/c last 4 digits<input id="ac_acct" inputmode="numeric" maxlength="4"></label>
-<label>Account type<select id="ac_type"><option>Savings</option><option>Current</option><option>FD</option><option>RD</option><option>Other</option></select></label>
-<label data-t="">Account holder<input id="ac_holder" type="text"></label><label data-t="">Bank name<input id="ac_bankname" type="text"></label><label data-t="">Branch<input id="ac_branch" type="text"></label><label data-t="">IFSC<input id="ac_ifsc" type="text"></label><label data-t="">Nominee<input id="ac_nominee" type="text"></label><label data-t="Savings Current">Minimum balance<input id="ac_minbal" type="number" step="0.01"></label><label data-t="Current">Business name<input id="ac_business" type="text"></label><label data-t="FD">Deposit amount<input id="ac_principal" type="number" step="0.01"></label><label data-t="RD">Monthly instalment<input id="ac_instalment" type="number" step="0.01"></label><label data-t="FD RD Savings">Interest rate % a year<input id="ac_rate" type="number" step="0.01"></label><label data-t="FD RD">Opening date<input id="ac_opened" type="date"></label><label data-t="FD RD">Maturity date<input id="ac_maturity" type="date"></label><label data-t="FD RD">Maturity amount<input id="ac_mvalue" type="number" step="0.01"></label><label>Bank logo: image link, or file name in the same folder (used for all accounts of this bank)<input id="ac_logo" type="text" placeholder="union.png or https://…" autocapitalize="off" autocorrect="off"></label><button id="acsave">Save details</button><button id="acclose">Cancel</button><p id="acmsg" role="status"></p></div></div>
+<label>Account type<select id="ac_type"><option>Savings</option><option>Current</option><option>FD</option><option>RD</option><option>Credit Card</option><option>Other</option></select></label>
+<label data-t="">Account holder<input id="ac_holder" type="text"></label><label data-t="">Bank name<input id="ac_bankname" type="text"></label><label data-t="">Branch<input id="ac_branch" type="text"></label><label data-t="">IFSC<input id="ac_ifsc" type="text"></label><label data-t="">Nominee<input id="ac_nominee" type="text"></label><label data-t="Savings Current">Minimum balance<input id="ac_minbal" type="number" step="0.01"></label><label data-t="Current">Business name<input id="ac_business" type="text"></label><label data-t="FD">Deposit amount<input id="ac_principal" type="number" step="0.01"></label><label data-t="RD">Monthly instalment<input id="ac_instalment" type="number" step="0.01"></label><label data-t="FD RD Savings">Interest rate % a year<input id="ac_rate" type="number" step="0.01"></label><label data-t="FD RD">Opening date<input id="ac_opened" type="date"></label><label data-t="FD RD">Maturity date<input id="ac_maturity" type="date"></label><label data-t="FD RD">Maturity amount<input id="ac_mvalue" type="number" step="0.01"></label><label>Bank logo: image link, or file name in the same folder (used for all accounts of this bank)<input id="ac_logo" type="text" placeholder="union.png or https://…" autocapitalize="off" autocorrect="off"></label><label data-t="Credit Card">Credit limit<input id="ac_limit" type="number"></label><label data-t="Credit Card">Outstanding before first entry<input id="ac_start" type="number" step="0.01"></label><label data-t="Credit Card">Bill day of month<input id="ac_billday" type="number" min="1" max="31"></label><label data-t="Credit Card">Payment due day<input id="ac_dueday" type="number" min="1" max="31"></label><button id="acsave">Save details</button><button id="acclose">Cancel</button><p id="acmsg" role="status"></p></div></div>
 <main id="app" hidden>
 <div id="inbox" hidden></div>
 <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l12-3v3M16 13h2"/></svg>Account balances</h2>
@@ -208,6 +208,12 @@ function parseSMS(text){
     out.type=po[1].toUpperCase()==='DEBIT'?'dr':'cr'; out.bank='Post Office Bank';
     out.ref=(t.match(/\[([A-Z]{1,4}\d{5,})\]/i)||[])[1]||out.ref;
   }
+  if(/credit\s*card|\bcard\s*(no\.?\s*)?(ending|x+|\*+)/i.test(t)&&!/debit\s*card/i.test(t)){
+    out.card=true; out.bal='';
+    if(/\bpayment\b/i.test(t)&&/received|credited|thank/i.test(t)) out.type='cr';
+    else if(!out.type&&/\b(used|txn|transaction)\b/i.test(t)) out.type='dr';
+    if(/\b(total|minimum|min\.?)\s*(amount\s*)?due\b/i.test(t)) out.type='';
+  }
   return out;
 }
 
@@ -223,7 +229,7 @@ function review(text){
   if(isOTP(text)) return say('This is an OTP message, so it was not read.');
   const p=parseSMS(text);
   fields.forEach(f=>$(f).value=p[f]??'');
-  extra=p.interest||0;
+  extra=p.interest||0; cardMsg=!!p.card;
   const noDate=!p.date;
   if(noDate) $('date').value=new Date().toLocaleDateString('en-CA');
   setTimeout(()=>{if(noDate&&p.amount) say('This SMS has no date, so today is filled in. Change it if needed, then save.'+(p.interest?' Interest of Rs '+p.interest+' will also be added as a credit.':'')); $('form').scrollIntoView({behavior:'smooth'})},0);
@@ -251,8 +257,8 @@ $('photo').onchange=async e=>{
   e.target.value='';
 };
 
-let editing=null, extra=0;
-function stopEdit(){editing=null; extra=0; $('save').textContent='Save entry'; $('cancel').hidden=true}
+let editing=null, extra=0, cardMsg=false;
+function stopEdit(){editing=null; extra=0; cardMsg=false; $('save').textContent='Save entry'; $('cancel').hidden=true}
 function editEntry(x){
   editing=x; reviewing=null;
   fields.forEach(f=>$(f).value=x[f]??'');
@@ -272,7 +278,7 @@ $('save').onclick=async()=>{
     }
     const doc=col.doc(key);
     if((await doc.get()).exists && !confirm('This looks like an entry you already saved. Replace it?')) return;
-    await doc.set({...x,added:Date.now()}); if(extra){await addInterest(x,extra); extra=0} if(reviewing){await reviewing.delete();reviewing=null}
+    await doc.set({...x,...(cardMsg?{card:true}:{}),added:Date.now()}); if(extra){await addInterest(x,extra); extra=0} if(reviewing){await reviewing.delete();reviewing=null}
     $('form').hidden=true; $('sms').value=''; say('Entry saved.');
   }catch(e){say('Not saved. Check your internet and Firebase rules.')}
   finally{$('save').disabled=false}
@@ -309,12 +315,13 @@ function fold(key,title,sub,def){
 function typeOf(v){
   if(meta[v]?.type) return meta[v].type;
   const mine=all.filter(x=>x.acct===v);
+  if(mine.some(x=>x.card)) return 'Credit Card';
   if(mine.some(x=>x.note==='RD opened')) return 'RD';
   if(mine.some(x=>x.note==='FD opened'||x.note==='TDS on interest')) return 'FD';
   return 'Type not set';
 }
 function renderGroups(accts,cards,sorted){
-  $('balances').replaceChildren(...['Savings','Current','FD','RD','Other','Type not set'].map(type=>{
+  $('balances').replaceChildren(...['Savings','Current','Credit Card','FD','RD','Other','Type not set'].map(type=>{
     const idx=accts.map((v,i)=>i).filter(i=>typeOf(accts[i])===type); if(!idx.length) return '';
     const total=idx.reduce((s,i)=>{const n=parseFloat(cards[i].querySelector('b').textContent.replace(/[₹,]/g,''));return s+(n||0)},0);
     const d=fold('t'+type,type,`${idx.length} account(s) • Known total ${rs(total)}`,type==='Savings'||type==='Type not set');
@@ -392,7 +399,14 @@ function render(){
     const info=[m.holder,m.principal&&'Deposit '+rs(m.principal),m.instalment&&'Monthly '+rs(m.instalment),m.rate&&m.rate+'% a year',m.maturity&&'Matures '+m.maturity].filter(Boolean).join(' • ');
     if(info) card.append(el('small','',info));
     const b=el('button','',meta[v]?'Edit details':'Add details'); b.onclick=e=>{e.stopPropagation();editAccount(v)}; b.onkeydown=e=>e.stopPropagation();
-    card.append(b); return card;
+    card.append(b);
+    if(typeOf(v)==='Credit Card'){
+      const due=all.filter(x=>x.acct===v).reduce((t,x)=>t+(x.type==='dr'?x.amount:x.type==='cr'?-x.amount:0),+m.start||0);
+      card.querySelector('b').textContent=rs(due);
+      const extra=['Outstanding',m.limit&&'Available '+rs(m.limit-due),m.billday&&'Bill day '+m.billday,m.dueday&&'Pay by day '+m.dueday].filter(Boolean).join(' • ');
+      b.before(el('small','',extra));
+    }
+    return card;
   });
   renderGroups(accts,cards,sorted);
   shown=sorted.filter(x=>x.date>=range().from&&x.date<=range().to&&(!a||x.acct===a)&&(!q||[x.note,x.bank,x.ref,x.amount,x.acct].join(' ').toLowerCase().includes(q)));
