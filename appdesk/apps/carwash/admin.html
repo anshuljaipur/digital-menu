@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car Wash Admin</title>
+<style>
+:root{color-scheme:light;--bg:#eef4f6;--card:#fff;--ink:#10262e;--line:#d5e2e6;--blue:#0a6c86;--ok:#17794a;--no:#b3372f}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c171b;--card:#152429;--ink:#e6f1f3;--line:#27404a;--blue:#2596b3;--ok:#2f9d68;--no:#d4574d}}
+body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:900px;margin:auto;padding:12px}
+.card{background:var(--card);border-radius:14px;border-top:4px solid #38bde0;padding:12px;margin:10px 0;overflow-x:auto}
+button,input,select{font:inherit;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.kpi{flex:1;min-width:110px}.kpi b{display:block;font-size:1.6rem}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:7px 5px;border-top:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+.bar{display:flex;gap:8px;align-items:center;margin:5px 0}.bar span{width:100px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bar div{flex:1}.bar i{display:block;height:16px;background:var(--blue);border-radius:4px}
+.days{display:flex;align-items:flex-end;gap:2px;height:120px}.days i{flex:1;background:var(--ok);border-radius:3px 3px 0 0}
+</style>
+</head>
+<body>
+<div id="app">Loading…</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="../../firebase-config.js"></script>
+<script>
+// Used only if ../../firebase-config.js does not define firebaseConfig
+const FALLBACK={apiKey:"PASTE_API_KEY",authDomain:"appdesk-f7c37.firebaseapp.com",projectId:"appdesk-f7c37",appId:"PASTE_APP_ID"};
+firebase.initializeApp(typeof firebaseConfig!=='undefined'?firebaseConfig:FALLBACK);
+const db=firebase.firestore(),app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const COLS=[['name','Employee'],['clients','Clients'],['carCount','Cars'],['done','Cleaned'],['missed','Missed'],['rate','Done %'],['days','Days'],['avg','Cars/day'],['paid','Collected'],['due','Due now']];
+let staff=[],month=new Date().toLocaleDateString('en-CA').slice(0,7),sort='done',who='';
+const cars=c=>[{no:c.car,att:c.att||{}},...(c.extra||[]).map(x=>({no:x.no,att:x.att||{}}))];
+function stats(s){
+  const r={id:s.id,name:s.name,clients:s.clients.length,carCount:0,done:0,missed:0,paid:0,due:0,daily:{},log:[]};
+  for(const c of s.clients){
+    for(const v of cars(c)){
+      r.carCount++;
+      for(const [d,x] of Object.entries(v.att))if(d.startsWith(month)){
+        if(x===1){r.done++;r.daily[d]=(r.daily[d]||0)+1}else r.missed++;
+        r.log.push([d,c.name,v.no,x===1?'Cleaned':'Missed']);
+      }
+    }
+    let bal=0;
+    for(const t of c.tx||[]){bal+=t.type==='charge'?t.amt:-t.amt;if(t.type==='pay'&&t.d.startsWith(month))r.paid+=t.amt}
+    r.due+=Math.max(0,bal);
+  }
+  r.days=Object.keys(r.daily).length;
+  r.avg=r.days?+(r.done/r.days).toFixed(1):0;
+  r.rate=r.done+r.missed?Math.round(r.done*100/(r.done+r.missed)):0;
+  r.log.sort((a,b)=>a[0].localeCompare(b[0]));
+  return r;
+}
+const rows=()=>staff.map(stats).filter(r=>!who||r.id===who).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):b[sort]-a[sort]);
+function render(){
+  const R=rows(),sum=k=>R.reduce((a,r)=>a+r[k],0),max=Math.max(1,...R.map(r=>r.done));
+  const [y,m]=month.split('-').map(Number);
+  const daily=Array.from({length:new Date(y,m,0).getDate()},(_,i)=>R.reduce((a,r)=>a+(r.daily[month+'-'+String(i+1).padStart(2,'0')]||0),0));
+  const top=Math.max(1,...daily);
+  app.innerHTML=`<h1>🧽 Car Wash Admin</h1>
+  <div class="row"><input type="month" value="${month}" onchange="month=this.value||month;render()">
+  <select onchange="who=this.value;render()"><option value="">All employees</option>${staff.map(s=>`<option value="${s.id}" ${who===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+  <select onchange="sort=this.value;render()">${COLS.map(([k,l])=>`<option value="${k}" ${sort===k?'selected':''}>Sort: ${l}</option>`).join('')}</select>
+  <button onclick="pdf()">Export PDF</button><button onclick="load()">Refresh</button><button onclick="firebase.auth().signOut()">Sign out</button></div>
+  <div class="row">${[['Cars cleaned',sum('done')],['Missed',sum('missed')],['Collected','₹'+sum('paid').toLocaleString('en-IN')],['Due now','₹'+sum('due').toLocaleString('en-IN')]].map(([l,v])=>`<div class="card kpi">${l}<b>${v}</b></div>`).join('')}</div>
+  <div class="card"><h3>Cars cleaned by employee</h3>${R.map(r=>`<div class="bar"><span>${esc(r.name)}</span><div><i style="width:${r.done*100/max}%"></i></div><b>${r.done}</b></div>`).join('')}</div>
+  <div class="card"><h3>Cars cleaned per day</h3><div class="days">${daily.map((n,i)=>`<i style="height:${n*100/top}%" title="Day ${i+1}: ${n}"></i>`).join('')}</div><small>Day 1 to ${daily.length}, highest ${Math.max(0,...daily)}</small></div>
+  <div class="card"><table><tr>${COLS.map(c=>`<th>${c[1]}</th>`).join('')}</tr>${R.map(r=>`<tr onclick="who='${r.id}';render()">${COLS.map(([k])=>`<td>${esc(r[k])}</td>`).join('')}</tr>`).join('')}</table></div>
+  ${who&&R[0]?`<div class="card"><h3>Work log</h3><table>${R[0].log.map(l=>`<tr>${l.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')||'<tr><td>No work marked this month</td></tr>'}</table></div>`:''}`;
+}
+function pdf(){
+  const R=rows(),doc=new jspdf.jsPDF({orientation:'landscape'}),max=Math.max(1,...R.map(r=>r.done));
+  doc.text('Car wash work report: '+month,14,14);
+  doc.autoTable({startY:20,head:[COLS.map(c=>c[1])],body:R.map(r=>COLS.map(([k])=>r[k]))});
+  let y=doc.lastAutoTable.finalY+12;
+  doc.setFontSize(10);doc.text('Cars cleaned (money in Rs)',14,y);
+  for(const r of R){
+    y+=8;if(y>195){doc.addPage();y=16}
+    doc.text(r.name.slice(0,22),14,y);doc.setFillColor(10,108,134);doc.rect(65,y-4,180*r.done/max,5,'F');doc.text(String(r.done),68+180*r.done/max,y);
+  }
+  if(who&&R[0]){doc.addPage();doc.text('Work log: '+R[0].name,14,14);doc.autoTable({startY:20,head:[['Date','Client','Car','Status']],body:R[0].log})}
+  doc.save(`carwash-${month}.pdf`);
+}
+async function load(){
+  app.textContent='Loading…';
+  try{
+    const owners=await db.collection('cw_owners').get();
+    staff=await Promise.all(owners.docs.map(async d=>({id:d.id,name:d.data().name||d.data().email||d.id,clients:(await d.ref.collection('clients').get()).docs.map(x=>x.data())})));
+    render();
+  }catch(e){
+    app.innerHTML=`<p>${e.code==='permission-denied'?'This account is not the manager account, or the new rules are not published.':esc(e.message)}</p><button onclick="firebase.auth().signOut()">Sign out</button>`;
+  }
+}
+firebase.auth().onAuthStateChanged(u=>{
+  if(u)return load();
+  staff=[];app.innerHTML='<h1>Car Wash Admin</h1><button onclick="firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>alert(e.message))">Manager sign in with Google</button>';
+});
+</script>
+</body>
+</html>

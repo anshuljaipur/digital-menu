@@ -84,7 +84,7 @@ nav button.on{background:#ffffff33;border-radius:18px}
 <path d="M112 93l24-22h30v22zM176 71h24q9 0 16 7l14 15h-54z" fill="#7cc7dc"/>
 <g fill="#10262e" stroke="#fff" stroke-width="5"><circle cx="85" cy="140" r="20"/><circle cx="235" cy="140" r="20"/></g></g>
 <circle class="bub" cx="70" cy="120" r="9" style="animation-delay:0.8s"/><circle class="bub" cx="105" cy="85" r="6" style="animation-delay:1.1s"/><circle class="bub" cx="160" cy="75" r="11" style="animation-delay:0.9s"/><circle class="bub" cx="205" cy="90" r="7" style="animation-delay:1.3s"/><circle class="bub" cx="250" cy="125" r="10" style="animation-delay:1s"/><circle class="bub" cx="135" cy="130" r="5" style="animation-delay:1.5s"/><path class="shine" d="M275 60l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/></svg>
-<h1>Car Cleaning Register</h1><p>Version 1.8</p></div>
+<h1>Car Cleaning Register</h1><p>Version 1.9</p></div>
 <script>setTimeout(()=>{const s=document.getElementById('splash');if(s){s.classList.add('bye');setTimeout(()=>s.remove(),500)}},3000)</script>
 <main id="app">Loading…</main>
 
@@ -94,7 +94,7 @@ nav button.on{background:#ffffff33;border-radius:18px}
 <script src="../../firebase-config.js"></script>
 <script>
 // Used only if ../../firebase-config.js does not define firebaseConfig
-const FALLBACK={apiKey:"AIzaSyDhFAOItKajS9cp5FX1Ms1Y55taM0SE2fc",authDomain:"appdesk-f7c37.firebaseapp.com",projectId:"appdesk-f7c37",appId:"1:673192272445:web:97d85a574776fe11930054"};
+const FALLBACK={apiKey:"PASTE_API_KEY",authDomain:"appdesk-f7c37.firebaseapp.com",projectId:"appdesk-f7c37",appId:"PASTE_APP_ID"};
 const cfg=typeof firebaseConfig!=='undefined'?firebaseConfig:FALLBACK;
 if(!firebase.apps.length)firebase.initializeApp(cfg);
 const db=firebase.firestore(),$=id=>document.getElementById(id),app=$('app');
@@ -286,6 +286,7 @@ if(view){ // client's read-only view, no login
     unsub?.();sel=null;clients=[];
     if(!u){app.innerHTML='<div class="card"><h1>Car Cleaning Register</h1><p class="mute">Sign in to see your clients.</p><br><button class="pri" onclick="firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>alert(e.message))">Sign in with Google</button></div>';return}
     uid=u.uid;
+    db.collection('cw_owners').doc(uid).set({name:u.displayName||u.email,email:u.email},{merge:true}).catch(()=>{});
     unsub=col().onSnapshot(s=>{
       clients=s.docs.map(d=>({att:{},tx:[],...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name));
       if(!document.querySelector('[id^=f_]'))render();
