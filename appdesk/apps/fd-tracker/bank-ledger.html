@@ -147,6 +147,7 @@ const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 const fields=['date','type','amount','bank','acct','note','ref','bal','cat'];
 let col, all=[], shown=[], stop, stopIn, reviewing=null, project, apiKey;
 const makeKey=x=>[x.date,x.type,x.amount,x.acct,x.ref||x.bal||x.note].join('_').replace(/[\/\s]/g,'-');
+const isIgnored=t=>/credited\s+to\s+(the\s+)?beneficiary/i.test(String(t).replace(/\s+/g,' '))||isOTP(t);
 const isOTP=t=>/(otp|one.?time password)\s*(is|:)|is your (otp|one.?time)|\d{4,8} is (the|your) otp/i.test(t);
 
 function isCopy(o,n){
@@ -170,7 +171,7 @@ async function autoAdd(snap){
   for(const d of snap.docs){
     const text=String(d.data().text||'');
     try{
-      if(isOTP(text)){await d.ref.delete();continue}
+      if(isIgnored(text)){await d.ref.delete();continue}
       const p=parseSMS(text);
       if(p.card&&!p.acct&&p.bank){
         const ids=[...new Set((await col.where('card','==',true).get()).docs.map(q=>q.data()).filter(e=>e.bank===p.bank).map(e=>e.acct))];
@@ -296,7 +297,7 @@ async function addInterest(e,amount){
 function review(text){
   stopEdit();
   reviewing=null;
-  if(isOTP(text)) return say('This is an OTP message, so it was not read.');
+  if(isIgnored(text)) return say('This is an OTP or a beneficiary confirmation, so it was not added.');
   const p=parseSMS(text);
   fields.forEach(f=>$(f).value=p[f]??'');
   extra=p.interest||0; cardMsg=!!p.card;
